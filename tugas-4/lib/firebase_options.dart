@@ -47,40 +47,40 @@ class DefaultFirebaseOptions {
   }
 
   static const FirebaseOptions web = FirebaseOptions(
-    apiKey: 'YOUR_WEB_API_KEY',
-    appId: 'YOUR_WEB_APP_ID',
-    messagingSenderId: 'YOUR_MESSAGING_SENDER_ID',
-    projectId: 'YOUR_PROJECT_ID',
-    authDomain: 'YOUR_PROJECT_ID.firebaseapp.com',
-    storageBucket: 'YOUR_PROJECT_ID.firebasestorage.app',
+    apiKey: 'AIzaSyD4eUOnMfGoPi6OP7LIfKIAP-ww12yYdU4',
+    appId: '1:630167242844:web:789b9044c059032dcf3e99',
+    messagingSenderId: '630167242844',
+    projectId: 'pem-mobile-3c76e',
+    authDomain: 'pem-mobile-3c76e.firebaseapp.com',
+    storageBucket: 'pem-mobile-3c76e.firebasestorage.app',
+    measurementId: 'G-KQZCQ5LBPC',
   );
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'YOUR_ANDROID_API_KEY',
-    appId: 'YOUR_ANDROID_APP_ID',
-    messagingSenderId: 'YOUR_MESSAGING_SENDER_ID',
-    projectId: 'YOUR_PROJECT_ID',
-    storageBucket: 'YOUR_PROJECT_ID.firebasestorage.app',
+    apiKey: 'AIzaSyCCzqiVl8n3IegYhzYhV6UZDVYZDjGsLRY',
+    appId: '1:630167242844:android:bfeb6b93359189afcf3e99',
+    messagingSenderId: '630167242844',
+    projectId: 'pem-mobile-3c76e',
+    storageBucket: 'pem-mobile-3c76e.firebasestorage.app',
   );
-
   static const FirebaseOptions ios = FirebaseOptions(
-    apiKey: 'YOUR_IOS_API_KEY',
-    appId: 'YOUR_IOS_APP_ID',
-    messagingSenderId: 'YOUR_MESSAGING_SENDER_ID',
-    projectId: 'YOUR_PROJECT_ID',
-    storageBucket: 'YOUR_PROJECT_ID.firebasestorage.app',
+    apiKey: 'AIzaSyB8YJ8qmfXZKVlvVfBRzycC_ERPVTzk3qU',
+    appId: '1:630167242844:ios:b3c6e9b2146c9c23cf3e99',
+    messagingSenderId: '630167242844',
+    projectId: 'pem-mobile-3c76e',
+    storageBucket: 'pem-mobile-3c76e.firebasestorage.app',
+    iosClientId: '630167242844-ig8nf7hriu911379174b163no80vfp7b.apps.googleusercontent.com',
     iosBundleId: 'com.mobilec.tugas4.kulinerKita',
   );
-
   static const FirebaseOptions macos = FirebaseOptions(
-    apiKey: 'YOUR_MACOS_API_KEY',
-    appId: 'YOUR_MACOS_APP_ID',
-    messagingSenderId: 'YOUR_MESSAGING_SENDER_ID',
-    projectId: 'YOUR_PROJECT_ID',
-    storageBucket: 'YOUR_PROJECT_ID.firebasestorage.app',
+    apiKey: 'AIzaSyB8YJ8qmfXZKVlvVfBRzycC_ERPVTzk3qU',
+    appId: '1:630167242844:ios:b3c6e9b2146c9c23cf3e99',
+    messagingSenderId: '630167242844',
+    projectId: 'pem-mobile-3c76e',
+    storageBucket: 'pem-mobile-3c76e.firebasestorage.app',
+    iosClientId: '630167242844-ig8nf7hriu911379174b163no80vfp7b.apps.googleusercontent.com',
     iosBundleId: 'com.mobilec.tugas4.kulinerKita',
   );
-
   static const FirebaseOptions windows = FirebaseOptions(
     apiKey: 'YOUR_WINDOWS_API_KEY',
     appId: 'YOUR_WINDOWS_APP_ID',

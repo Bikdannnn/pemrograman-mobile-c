@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "630167242844",
+    "project_id": "pem-mobile-3c76e",
+    "storage_bucket": "pem-mobile-3c76e.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:630167242844:android:bfeb6b93359189afcf3e99",
+        "android_client_info": {
+          "package_name": "com.mobilec.tugas4.kuliner_kita"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "630167242844-7u3ih6fperjhr66jrtm0js78u7jlr3fj.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCCzqiVl8n3IegYhzYhV6UZDVYZDjGsLRY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "630167242844-7u3ih6fperjhr66jrtm0js78u7jlr3fj.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

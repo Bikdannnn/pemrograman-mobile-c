@@ -155,12 +155,26 @@ class FirebaseHybridService {
     return _initFuture ??= _performInitialize();
   }
 
+  bool _hasValidFirebaseOptions() {
+    try {
+      final opts = DefaultFirebaseOptions.currentPlatform;
+      return opts.apiKey.isNotEmpty &&
+          !opts.apiKey.startsWith('YOUR_') &&
+          opts.projectId.isNotEmpty &&
+          !opts.projectId.startsWith('YOUR_') &&
+          opts.appId.isNotEmpty &&
+          !opts.appId.startsWith('YOUR_');
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> _performInitialize() async {
     await _ensureSeedLocalAccounts();
 
     try {
       if (Firebase.apps.isEmpty) {
-        if (DefaultFirebaseOptions.isConfigured) {
+        if (_hasValidFirebaseOptions()) {
           await Firebase.initializeApp(
             options: DefaultFirebaseOptions.currentPlatform,
           );
