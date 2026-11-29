@@ -6,6 +6,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/auth/password_hasher.dart';
 import '../../firebase_options.dart';
 
 /// Model Event Push Notification (In-App & Firebase Cloud Messaging)
@@ -31,6 +32,7 @@ class AuthAccountProfile {
   final String name;
   final String username;
   final String phone;
+  final String restaurantId;
   final String restaurantName;
   final String restaurantAddress;
   final String legalFileName;
@@ -42,6 +44,7 @@ class AuthAccountProfile {
     required this.name,
     this.username = '',
     this.phone = '',
+    this.restaurantId = '',
     this.restaurantName = '',
     this.restaurantAddress = '',
     this.legalFileName = '',
@@ -56,19 +59,29 @@ class AuthAccountProfile {
         'name': name,
         'username': username,
         'phone': phone,
+        'restaurantId': restaurantId,
         'restaurantName': restaurantName,
         'restaurantAddress': restaurantAddress,
         'legalFileName': legalFileName,
       };
 
   factory AuthAccountProfile.fromJson(Map<String, dynamic> json) {
+    final role = (json['role'] ?? 'user').toString();
+    final rawRestaurantId = (json['restaurantId'] ?? '').toString();
+    final uid = (json['uid'] ?? '').toString();
+    final resolvedRestaurantId = rawRestaurantId.isNotEmpty
+        ? rawRestaurantId
+        : (role == 'owner'
+            ? (uid == 'local_owner_demo' ? 'r_buatik' : 'r_owner_$uid')
+            : '');
     return AuthAccountProfile(
-      uid: (json['uid'] ?? '').toString(),
+      uid: uid,
       email: (json['email'] ?? '').toString(),
-      role: (json['role'] ?? 'user').toString(),
+      role: role,
       name: (json['name'] ?? '').toString(),
       username: (json['username'] ?? '').toString(),
       phone: (json['phone'] ?? '').toString(),
+      restaurantId: resolvedRestaurantId,
       restaurantName: (json['restaurantName'] ?? '').toString(),
       restaurantAddress: (json['restaurantAddress'] ?? '').toString(),
       legalFileName: (json['legalFileName'] ?? '').toString(),
@@ -121,19 +134,26 @@ class FirebaseHybridService {
   static const String _localAccountsKey = 'foodview_local_accounts_v1';
   static const String _activeSessionKey = 'foodview_active_session_v1';
 
-  bool _isInitialized = false;
+  Future<void>? _initFuture;
   bool _isFirebaseConnected = false;
   bool get isFirebaseConnected => _isFirebaseConnected;
+
+  @visibleForTesting
+  void resetForTesting() {
+    _initFuture = null;
+    _isFirebaseConnected = false;
+  }
 
   final StreamController<PushNotificationEvent> _pushStreamController =
       StreamController<PushNotificationEvent>.broadcast();
 
   Stream<PushNotificationEvent> get pushStream => _pushStreamController.stream;
 
-  Future<void> initialize() async {
-    if (_isInitialized) return;
-    _isInitialized = true;
+  Future<void> initialize() {
+    return _initFuture ??= _performInitialize();
+  }
 
+  Future<void> _performInitialize() async {
     await _ensureSeedLocalAccounts();
 
     try {
@@ -203,7 +223,7 @@ class FirebaseHybridService {
 
       if (!accounts.containsKey('jason271@gmail.com')) {
         accounts['jason271@gmail.com'] = {
-          'password': '12345678',
+          'password': PasswordHasher.hash('12345678'),
           'profile': const AuthAccountProfile(
             uid: 'local_user_demo',
             email: 'jason271@gmail.com',
@@ -217,13 +237,14 @@ class FirebaseHybridService {
 
       if (!accounts.containsKey('buatikwar@gmail.com')) {
         accounts['buatikwar@gmail.com'] = {
-          'password': '12345678',
+          'password': PasswordHasher.hash('12345678'),
           'profile': const AuthAccountProfile(
             uid: 'local_owner_demo',
             email: 'buatikwar@gmail.com',
             role: 'owner',
             name: 'Atik Rosdalinah',
             phone: '081234152673',
+            restaurantId: 'r_buatik',
             restaurantName: 'Warung Bu Atik',
             restaurantAddress: 'Jl. Samata, Borong Indah, Makassar',
             legalFileName: 'surat-legalitas-wrg-bu-atik.jpg',
@@ -364,6 +385,8 @@ class FirebaseHybridService {
             role: expectedRole,
             name: defaultName,
             username: '@${normalizedEmail.split('@').first}',
+            restaurantId:
+                expectedRole == 'owner' ? 'r_owner_${fbUser.uid}' : '',
             restaurantName:
                 expectedRole == 'owner' ? 'Restoran $defaultName' : '',
           );
@@ -399,10 +422,20 @@ class FirebaseHybridService {
         );
       }
 
-      if ((record['password'] ?? '').toString() != trimmedPassword) {
+      final storedPassword = (record['password'] ?? '').toString();
+      final isLegacyPlainMatch = !PasswordHasher.isHashed(storedPassword) &&
+          storedPassword == trimmedPassword;
+      if (!PasswordHasher.verify(trimmedPassword, storedPassword) &&
+          !isLegacyPlainMatch) {
         return AuthResult.failure(
           'Kata sandi salah. Silakan periksa kembali kata sandi Anda.',
         );
+      }
+
+      if (isLegacyPlainMatch) {
+        record['password'] = PasswordHasher.hash(trimmedPassword);
+        accounts[normalizedEmail] = record;
+        await prefs.setString(_localAccountsKey, jsonEncode(accounts));
       }
 
       final profileJson = record['profile'];
@@ -498,7 +531,7 @@ class FirebaseHybridService {
       );
 
       accounts[normalizedEmail] = {
-        'password': trimmedPassword,
+        'password': PasswordHasher.hash(trimmedPassword),
         'profile': profile.toJson(),
       };
       await prefs.setString(_localAccountsKey, jsonEncode(accounts));
@@ -542,6 +575,7 @@ class FirebaseHybridService {
           role: 'owner',
           name: fullName.trim(),
           phone: phone.trim(),
+          restaurantId: 'r_owner_${fbUser.uid}',
           restaurantName: restaurantName.trim(),
           restaurantAddress: restaurantAddress.trim(),
           legalFileName: legalFileName.trim(),
@@ -582,19 +616,21 @@ class FirebaseHybridService {
         );
       }
 
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
       final profile = AuthAccountProfile(
-        uid: 'local_owner_${DateTime.now().millisecondsSinceEpoch}',
+        uid: 'local_owner_$nowMs',
         email: normalizedEmail,
         role: 'owner',
         name: fullName.trim(),
         phone: phone.trim(),
+        restaurantId: 'r_owner_$nowMs',
         restaurantName: restaurantName.trim(),
         restaurantAddress: restaurantAddress.trim(),
         legalFileName: legalFileName.trim(),
       );
 
       accounts[normalizedEmail] = {
-        'password': trimmedPassword,
+        'password': PasswordHasher.hash(trimmedPassword),
         'profile': profile.toJson(),
       };
       await prefs.setString(_localAccountsKey, jsonEncode(accounts));

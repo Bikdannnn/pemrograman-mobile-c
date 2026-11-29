@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../../core/auth/authorization_policy.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../data/services/open_culinary_api_service.dart';
 import '../../components/components.dart';
@@ -98,6 +99,24 @@ class OwnerProfileScreen extends StatelessWidget {
                 color: AppColors.primaryGreen,
               ),
             ],
+          ),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: AppColors.lightGreenPill,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(
+              '${state.currentUserRole.displayLabel}'
+              '${state.ownerEmail.isNotEmpty ? ' • ${state.ownerEmail}' : ''}'
+              ' • ${state.isFirebaseConnected ? 'Firebase Auth' : 'Local Auth'}',
+              style: const TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                color: AppColors.primaryGreen,
+              ),
+            ),
           ),
           const SizedBox(height: 8),
           Text(
@@ -200,8 +219,34 @@ class OwnerMenuManagementScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<FoodViewUiState>();
-    final ownerMenus =
-        state.menus.where((m) => m.restaurantId == 'r_buatik').toList();
+
+    if (!state.hasPermission(AppPermission.manageMenus)) {
+      return Scaffold(
+        backgroundColor: Colors.white,
+        appBar: AppBar(
+          backgroundColor: AppColors.primaryGreen,
+          title: const Text(
+            'Manajemen Menu',
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+          ),
+          centerTitle: true,
+        ),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(
+              AuthorizationPolicy.deniedMessage(AppPermission.manageMenus),
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 12.5, color: AppColors.textGray),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final ownerMenus = state.menus
+        .where((m) => m.restaurantId == state.activeOwnerRestaurantId)
+        .toList();
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -387,6 +432,34 @@ class _OwnerMenuFormScreenState extends State<OwnerMenuFormScreen> {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<FoodViewUiState>();
+    final hasAccess = _isEditMode
+        ? state.canManageMenu(widget.existingMenu!.restaurantId)
+        : state.hasPermission(AppPermission.manageMenus);
+
+    if (!hasAccess) {
+      return Scaffold(
+        backgroundColor: Colors.white,
+        appBar: AppBar(
+          backgroundColor: AppColors.primaryGreen,
+          title: Text(
+            _isEditMode ? 'Edit Menu' : 'Tambah Menu',
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+          ),
+          centerTitle: true,
+        ),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(
+              AuthorizationPolicy.deniedMessage(AppPermission.manageMenus),
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 12.5, color: AppColors.textGray),
+            ),
+          ),
+        ),
+      );
+    }
+
     final apiDishes = state.openDishesState.dataOrNull ?? const [];
 
     return Scaffold(
@@ -641,8 +714,34 @@ class OwnerRatingReviewListScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<FoodViewUiState>();
-    final ownerMenus =
-        state.menus.where((m) => m.restaurantId == 'r_buatik').toList();
+
+    if (!state.hasPermission(AppPermission.manageMenus)) {
+      return Scaffold(
+        backgroundColor: Colors.white,
+        appBar: AppBar(
+          backgroundColor: AppColors.primaryGreen,
+          title: const Text(
+            'Rating & Review',
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+          ),
+          centerTitle: true,
+        ),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(
+              AuthorizationPolicy.deniedMessage(AppPermission.manageMenus),
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 12.5, color: AppColors.textGray),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final ownerMenus = state.menus
+        .where((m) => m.restaurantId == state.activeOwnerRestaurantId)
+        .toList();
 
     return Scaffold(
       backgroundColor: Colors.white,

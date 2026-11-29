@@ -259,6 +259,7 @@ class _OwnerAuthScreenState extends State<OwnerAuthScreen>
                   children: [
                     if (_isRegister) ...[
                       FoodViewAuthInputField(
+                        key: const ValueKey('owner_full_name'),
                         controller: _fullNameController,
                         hintText: 'Nama lengkap',
                         icon: Icons.person_rounded,
@@ -268,6 +269,7 @@ class _OwnerAuthScreenState extends State<OwnerAuthScreen>
                       ),
                       const SizedBox(height: 10),
                       FoodViewAuthInputField(
+                        key: const ValueKey('owner_email'),
                         controller: _emailController,
                         hintText: 'Email',
                         icon: Icons.email_rounded,
@@ -279,6 +281,7 @@ class _OwnerAuthScreenState extends State<OwnerAuthScreen>
                       ),
                       const SizedBox(height: 10),
                       FoodViewAuthInputField(
+                        key: const ValueKey('owner_phone'),
                         controller: _phoneController,
                         hintText: 'No. HP',
                         icon: Icons.phone_rounded,
@@ -290,6 +293,7 @@ class _OwnerAuthScreenState extends State<OwnerAuthScreen>
                       ),
                       const SizedBox(height: 10),
                       FoodViewAuthInputField(
+                        key: const ValueKey('owner_password'),
                         controller: _passwordController,
                         hintText: 'Kata Sandi',
                         icon: Icons.lock_rounded,
@@ -301,6 +305,7 @@ class _OwnerAuthScreenState extends State<OwnerAuthScreen>
                       ),
                       const SizedBox(height: 10),
                       FoodViewAuthInputField(
+                        key: const ValueKey('owner_resto_name'),
                         controller: _restoNameController,
                         hintText: 'Nama rumah makan/restoran/usaha',
                         icon: Icons.restaurant_rounded,
@@ -310,6 +315,7 @@ class _OwnerAuthScreenState extends State<OwnerAuthScreen>
                       ),
                       const SizedBox(height: 10),
                       FoodViewAuthInputField(
+                        key: const ValueKey('owner_resto_address'),
                         controller: _restoAddressController,
                         hintText: 'Alamat rumah makan/restoran/usaha',
                         icon: Icons.location_on_rounded,
@@ -446,6 +452,7 @@ class _OwnerAuthScreenState extends State<OwnerAuthScreen>
                       ),
                     ] else ...[
                       FoodViewAuthInputField(
+                        key: const ValueKey('owner_email'),
                         controller: _emailController,
                         hintText: 'Email',
                         icon: Icons.email_outlined,
@@ -457,6 +464,7 @@ class _OwnerAuthScreenState extends State<OwnerAuthScreen>
                       ),
                       const SizedBox(height: 12),
                       FoodViewAuthInputField(
+                        key: const ValueKey('owner_password'),
                         controller: _passwordController,
                         hintText: 'Kata Sandi',
                         icon: Icons.lock_rounded,

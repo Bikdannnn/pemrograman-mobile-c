@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'core/auth/authorization_policy.dart';
 import 'core/theme/app_theme.dart';
 import 'data/services/firebase_hybrid_service.dart';
 import 'ui/screens/owner/owner_main_screen.dart';
@@ -79,9 +80,10 @@ class _RootFlowContainerState extends State<_RootFlowContainer> {
     return Stack(
       children: [
         // Langsung menampilkan layar utama bersih tanpa bar switcher tambahan di atas header!
-        state.activeRole == AppActiveRole.user
-            ? const UserMainScreen()
-            : const OwnerMainScreen(),
+        (state.activeRole == AppActiveRole.pemilikRestoran &&
+                state.hasPermission(AppPermission.accessOwnerDashboard))
+            ? const OwnerMainScreen()
+            : const UserMainScreen(),
 
         // Push Notification Floating Banner (muncul saat ada event notifikasi baru)
         if (_activeBanner != null)

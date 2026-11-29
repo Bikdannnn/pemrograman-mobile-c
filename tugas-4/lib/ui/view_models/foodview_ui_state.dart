@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/advanced_dart/api_state.dart';
+import '../../core/auth/authorization_policy.dart';
 import '../../core/repositories/foodview_aggregator_repository.dart';
 import '../../data/services/firebase_hybrid_service.dart';
 import '../../data/services/location_service.dart';
@@ -283,11 +284,37 @@ class FoodViewUiState extends ChangeNotifier {
 
   bool get isFirebaseConnected => _firebaseService.isFirebaseConnected;
 
+  AuthAccountProfile? _activeProfile;
+  AuthAccountProfile? get activeProfile => _activeProfile;
+
   bool _isUserLoggedIn = false;
   bool get isUserLoggedIn => _isUserLoggedIn;
 
   bool _isOwnerLoggedIn = false;
   bool get isOwnerLoggedIn => _isOwnerLoggedIn;
+
+  UserRole get currentUserRole => _isOwnerLoggedIn
+      ? UserRole.owner
+      : (_isUserLoggedIn ? UserRole.user : UserRole.guest);
+
+  String get activeOwnerRestaurantId =>
+      (_activeProfile != null && _activeProfile!.restaurantId.isNotEmpty)
+          ? _activeProfile!.restaurantId
+          : 'r_buatik';
+
+  String? lastAuthorizationError;
+
+  bool hasPermission(AppPermission permission) {
+    return AuthorizationPolicy.hasPermission(currentUserRole, permission);
+  }
+
+  bool canManageMenu(String restaurantId) {
+    return AuthorizationPolicy.canManageRestaurantMenu(
+      role: currentUserRole,
+      ownerRestaurantId: _activeProfile?.restaurantId,
+      targetRestaurantId: restaurantId,
+    );
+  }
 
   String userDisplayName = 'Gibran Nur Saleh';
   String userHandle = '@gibnurshl';
@@ -303,8 +330,12 @@ class FoodViewUiState extends ChangeNotifier {
       'dengan spesialisasi masakan ayam. Didirikan dengan semangat menjaga warisan kuliner Indonesia...';
 
   void _applyAuthProfile(AuthAccountProfile profile) {
+    _activeProfile = profile;
+    lastAuthorizationError = null;
     if (profile.isOwner) {
       _isOwnerLoggedIn = true;
+      _isUserLoggedIn = false;
+      userEmail = '';
       _activeRole = AppActiveRole.pemilikRestoran;
       ownerEmail = profile.email;
       if (profile.name.isNotEmpty) ownerFullName = profile.name;
@@ -318,8 +349,26 @@ class FoodViewUiState extends ChangeNotifier {
       if (profile.legalFileName.isNotEmpty) {
         ownerLegalFileName = profile.legalFileName;
       }
+      if (profile.restaurantId.isNotEmpty &&
+          !restaurants.any((r) => r.id == profile.restaurantId)) {
+        restaurants.insert(
+          0,
+          RestaurantModel(
+            id: profile.restaurantId,
+            name: ownerRestaurantName,
+            category: 'Kuliner Nusantara',
+            address: ownerRestaurantAddress,
+            description:
+                '$ownerRestaurantName berlokasi di $ownerRestaurantAddress.',
+            imageAsset: 'assets/images/u_pm_12.png',
+            galleryAssets: const ['assets/images/u_pm_12.png'],
+          ),
+        );
+      }
     } else {
       _isUserLoggedIn = true;
+      _isOwnerLoggedIn = false;
+      ownerEmail = '';
       _activeRole = AppActiveRole.user;
       userEmail = profile.email;
       if (profile.name.isNotEmpty) userDisplayName = profile.name;
@@ -359,9 +408,18 @@ class FoodViewUiState extends ChangeNotifier {
     return _openApiService.searchAddressOnOsm(query);
   }
 
-  void setRole(AppActiveRole role) {
+  bool setRole(AppActiveRole role) {
+    if (role == AppActiveRole.pemilikRestoran &&
+        !hasPermission(AppPermission.accessOwnerDashboard)) {
+      lastAuthorizationError =
+          AuthorizationPolicy.deniedMessage(AppPermission.accessOwnerDashboard);
+      notifyListeners();
+      return false;
+    }
     _activeRole = role;
+    lastAuthorizationError = null;
     notifyListeners();
+    return true;
   }
 
   Future<AuthResult> loginUser({
@@ -411,8 +469,13 @@ class FoodViewUiState extends ChangeNotifier {
 
   Future<void> logoutUser() async {
     await _firebaseService.signOut();
+    _activeProfile = null;
     _isUserLoggedIn = false;
+    _isOwnerLoggedIn = false;
     userEmail = '';
+    ownerEmail = '';
+    _activeRole = AppActiveRole.user;
+    lastAuthorizationError = null;
     notifyListeners();
   }
 
@@ -469,8 +532,13 @@ class FoodViewUiState extends ChangeNotifier {
 
   Future<void> logoutOwner() async {
     await _firebaseService.signOut();
+    _activeProfile = null;
     _isOwnerLoggedIn = false;
+    _isUserLoggedIn = false;
     ownerEmail = '';
+    userEmail = '';
+    _activeRole = AppActiveRole.user;
+    lastAuthorizationError = null;
     notifyListeners();
   }
 
@@ -539,24 +607,48 @@ class FoodViewUiState extends ChangeNotifier {
     ),
   ];
 
-  void toggleRestaurantFavorite(String restaurantId) {
+  bool toggleRestaurantFavorite(String restaurantId) {
+    if (!hasPermission(AppPermission.toggleFavorite)) {
+      lastAuthorizationError =
+          AuthorizationPolicy.deniedMessage(AppPermission.toggleFavorite);
+      notifyListeners();
+      return false;
+    }
     final idx = restaurants.indexWhere((r) => r.id == restaurantId);
     if (idx != -1) {
       restaurants[idx].isFavorite = !restaurants[idx].isFavorite;
+      lastAuthorizationError = null;
       notifyListeners();
+      return true;
     }
+    return false;
   }
 
-  void toggleMenuFavorite(String menuId) {
+  bool toggleMenuFavorite(String menuId) {
+    if (!hasPermission(AppPermission.toggleFavorite)) {
+      lastAuthorizationError =
+          AuthorizationPolicy.deniedMessage(AppPermission.toggleFavorite);
+      notifyListeners();
+      return false;
+    }
     final idx = menus.indexWhere((m) => m.id == menuId);
     if (idx != -1) {
       menus[idx].isFavorite = !menus[idx].isFavorite;
+      lastAuthorizationError = null;
       notifyListeners();
+      return true;
     }
+    return false;
   }
 
   /// Menambahkan review ke restoran (siap Firebase — data disimpan lokal + sync ke Firestore)
-  void addRestaurantReview(String restaurantId, int stars, String comment) {
+  bool addRestaurantReview(String restaurantId, int stars, String comment) {
+    if (!hasPermission(AppPermission.writeReview)) {
+      lastAuthorizationError =
+          AuthorizationPolicy.deniedMessage(AppPermission.writeReview);
+      notifyListeners();
+      return false;
+    }
     final idx = restaurants.indexWhere((r) => r.id == restaurantId);
     if (idx != -1) {
       restaurants[idx].reviews.insert(
@@ -588,12 +680,21 @@ class FoodViewUiState extends ChangeNotifier {
         title: 'Ulasan Baru untuk ${restaurants[idx].name}',
         body: '$userDisplayName memberi $stars bintang: "$comment"',
       );
+      lastAuthorizationError = null;
       notifyListeners();
+      return true;
     }
+    return false;
   }
 
   /// Menambahkan review ke menu (siap Firebase)
-  void addMenuReview(String menuId, int stars, String comment) {
+  bool addMenuReview(String menuId, int stars, String comment) {
+    if (!hasPermission(AppPermission.writeReview)) {
+      lastAuthorizationError =
+          AuthorizationPolicy.deniedMessage(AppPermission.writeReview);
+      notifyListeners();
+      return false;
+    }
     final idx = menus.indexWhere((m) => m.id == menuId);
     if (idx != -1) {
       menus[idx].reviews.insert(
@@ -625,8 +726,11 @@ class FoodViewUiState extends ChangeNotifier {
         title: 'Ulasan Menu: ${menus[idx].name}',
         body: '$userDisplayName memberi $stars bintang!',
       );
+      lastAuthorizationError = null;
       notifyListeners();
+      return true;
     }
+    return false;
   }
 
   /// Konversi hidangan dari Open-Source API menjadi `MenuModel` agar dapat dibuka
@@ -673,7 +777,7 @@ class FoodViewUiState extends ChangeNotifier {
     return created;
   }
 
-  void addOwnerMenu({
+  bool addOwnerMenu({
     required String name,
     required String price,
     required String description,
@@ -683,13 +787,23 @@ class FoodViewUiState extends ChangeNotifier {
     List<String> ingredients = const [],
     int calories = 420,
   }) {
+    final ownerRestoId = activeOwnerRestaurantId;
+    if (!hasPermission(AppPermission.manageMenus) ||
+        !canManageMenu(ownerRestoId)) {
+      lastAuthorizationError =
+          AuthorizationPolicy.deniedMessage(AppPermission.manageMenus);
+      notifyListeners();
+      return false;
+    }
     final formattedPrice =
         price.startsWith('Rp') ? price : 'Rp${price.trim()}';
     menus.insert(
       0,
       MenuModel(
         id: 'm_${DateTime.now().millisecondsSinceEpoch}',
-        restaurantId: 'r_buatik',
+        restaurantId: ownerRestoId,
+        restaurantName: ownerRestaurantName,
+        restaurantAddress: ownerRestaurantAddress,
         name: name,
         price: formattedPrice,
         description: description,
@@ -709,10 +823,12 @@ class FoodViewUiState extends ChangeNotifier {
       title: 'Menu Baru Ditambahkan!',
       body: '$name ($formattedPrice) kini tersedia di $ownerRestaurantName.',
     );
+    lastAuthorizationError = null;
     notifyListeners();
+    return true;
   }
 
-  void updateOwnerMenu({
+  bool updateOwnerMenu({
     required String id,
     required String name,
     required String price,
@@ -720,19 +836,36 @@ class FoodViewUiState extends ChangeNotifier {
     String? fileName,
   }) {
     final idx = menus.indexWhere((m) => m.id == id);
-    if (idx != -1) {
-      menus[idx].name = name;
-      menus[idx].price = price.startsWith('Rp') ? price : 'Rp${price.trim()}';
-      menus[idx].description = description;
-      if (fileName != null) {
-        menus[idx].fileName = fileName;
-      }
+    if (idx == -1) return false;
+    if (!canManageMenu(menus[idx].restaurantId)) {
+      lastAuthorizationError =
+          AuthorizationPolicy.deniedMessage(AppPermission.manageMenus);
       notifyListeners();
+      return false;
     }
+    menus[idx].name = name;
+    menus[idx].price = price.startsWith('Rp') ? price : 'Rp${price.trim()}';
+    menus[idx].description = description;
+    if (fileName != null) {
+      menus[idx].fileName = fileName;
+    }
+    lastAuthorizationError = null;
+    notifyListeners();
+    return true;
   }
 
-  void deleteOwnerMenu(String id) {
-    menus.removeWhere((m) => m.id == id);
+  bool deleteOwnerMenu(String id) {
+    final idx = menus.indexWhere((m) => m.id == id);
+    if (idx == -1) return false;
+    if (!canManageMenu(menus[idx].restaurantId)) {
+      lastAuthorizationError =
+          AuthorizationPolicy.deniedMessage(AppPermission.manageMenus);
+      notifyListeners();
+      return false;
+    }
+    menus.removeAt(idx);
+    lastAuthorizationError = null;
     notifyListeners();
+    return true;
   }
 }

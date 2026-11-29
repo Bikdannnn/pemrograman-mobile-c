@@ -227,6 +227,7 @@ class _UserAuthScreenState extends State<UserAuthScreen> with ValidationMixin {
                   children: [
                     if (_isRegister) ...[
                       FoodViewAuthInputField(
+                        key: const ValueKey('user_name'),
                         controller: _nameController,
                         hintText: 'Nama',
                         icon: Icons.person_rounded,
@@ -241,6 +242,7 @@ class _UserAuthScreenState extends State<UserAuthScreen> with ValidationMixin {
                       ),
                       const SizedBox(height: 12),
                       FoodViewAuthInputField(
+                        key: const ValueKey('user_username'),
                         controller: _usernameController,
                         hintText: 'Nama Pengguna',
                         icon: Icons.person_outline_rounded,
@@ -256,6 +258,7 @@ class _UserAuthScreenState extends State<UserAuthScreen> with ValidationMixin {
                       const SizedBox(height: 12),
                     ],
                     FoodViewAuthInputField(
+                      key: const ValueKey('user_email'),
                       controller: _emailController,
                       hintText: 'Email',
                       icon: Icons.email_outlined,
@@ -267,6 +270,7 @@ class _UserAuthScreenState extends State<UserAuthScreen> with ValidationMixin {
                     ),
                     const SizedBox(height: 12),
                     FoodViewAuthInputField(
+                      key: const ValueKey('user_password'),
                       controller: _passwordController,
                       hintText: 'Kata Sandi',
                       icon: Icons.lock_rounded,
@@ -447,6 +451,14 @@ class _FoodViewAuthInputFieldState extends State<FoodViewAuthInputField> {
   }
 
   @override
+  void didUpdateWidget(covariant FoodViewAuthInputField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.obscureText != widget.obscureText) {
+      _isObscured = widget.obscureText;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final hasError = widget.showError || widget.errorText != null;
 
@@ -476,7 +488,7 @@ class _FoodViewAuthInputFieldState extends State<FoodViewAuthInputField> {
               Expanded(
                 child: TextField(
                   controller: widget.controller,
-                  obscureText: _isObscured,
+                  obscureText: widget.obscureText && _isObscured,
                   keyboardType: widget.keyboardType,
                   onChanged: widget.onChanged,
                   style: const TextStyle(

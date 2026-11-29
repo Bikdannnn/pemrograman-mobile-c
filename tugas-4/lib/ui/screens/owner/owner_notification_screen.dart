@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../../core/auth/authorization_policy.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../components/components.dart';
 import '../../view_models/foodview_ui_state.dart';
@@ -13,6 +14,21 @@ class OwnerNotificationScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<FoodViewUiState>();
+
+    if (!state.hasPermission(AppPermission.viewOwnerNotifications)) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(
+            AuthorizationPolicy.deniedMessage(
+              AppPermission.viewOwnerNotifications,
+            ),
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 12.5, color: AppColors.textGray),
+          ),
+        ),
+      );
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -39,10 +55,17 @@ class OwnerNotificationScreen extends StatelessWidget {
                 stars: notif.stars,
                 avatarAsset: notif.avatarAsset,
                 onTap: () {
+                  final ownerMenus = state.menus
+                      .where((m) => m.restaurantId == state.activeOwnerRestaurantId)
+                      .toList();
+                  final targetMenu = ownerMenus.isNotEmpty
+                      ? ownerMenus.first
+                      : (state.menus.isNotEmpty ? state.menus.first : null);
+                  if (targetMenu == null) return;
                   Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => OwnerMenuReviewDetailScreen(
-                        menu: state.menus.first,
+                        menu: targetMenu,
                       ),
                     ),
                   );

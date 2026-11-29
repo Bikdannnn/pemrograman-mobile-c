@@ -77,6 +77,23 @@ class UserProfileScreen extends StatelessWidget {
               ),
             ),
           ),
+          const SizedBox(height: 10),
+          TextButton(
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const OwnerAuthScreen()),
+              );
+            },
+            child: const Text(
+              'Masuk sebagai Pemilik Usaha',
+              style: TextStyle(
+                fontSize: 11.5,
+                color: AppColors.primaryOrange,
+                decoration: TextDecoration.underline,
+                decorationColor: AppColors.primaryOrange,
+              ),
+            ),
+          ),
           const Spacer(flex: 2),
         ],
       );
@@ -125,6 +142,24 @@ class UserProfileScreen extends StatelessWidget {
             style: TextStyle(
               fontSize: 10.5,
               color: AppColors.textGray,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: AppColors.lightGreenPill,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(
+              '${state.currentUserRole.displayLabel}'
+              '${state.userEmail.isNotEmpty ? ' • ${state.userEmail}' : ''}'
+              ' • ${state.isFirebaseConnected ? 'Firebase Auth' : 'Local Auth'}',
+              style: const TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                color: AppColors.primaryGreen,
+              ),
             ),
           ),
           const SizedBox(height: 30),
@@ -773,12 +808,14 @@ class FoodViewSettingsScreen extends StatelessWidget {
           ),
           _SettingTile(
             icon: Icons.swap_horiz_rounded,
-            label: 'Ganti Akun',
+            label: isOwner ? 'Masuk sebagai Pengguna' : 'Masuk sebagai Pemilik Usaha',
             onTap: () {
-              state.setRole(
-                isOwner ? AppActiveRole.user : AppActiveRole.pemilikRestoran,
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) =>
+                      isOwner ? const UserAuthScreen() : const OwnerAuthScreen(),
+                ),
               );
-              Navigator.of(context).popUntil((route) => route.isFirst);
             },
           ),
           _SettingTile(
@@ -794,7 +831,7 @@ class FoodViewSettingsScreen extends StatelessWidget {
                   await state.logoutUser();
                 }
                 if (context.mounted) {
-                  Navigator.of(context).pop();
+                  Navigator.of(context).popUntil((route) => route.isFirst);
                 }
               }
             },
