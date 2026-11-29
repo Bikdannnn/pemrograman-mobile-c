@@ -422,9 +422,14 @@ class FoodViewUiState extends ChangeNotifier {
     return true;
   }
 
+  Future<String?> getRememberedEmail({required String role}) {
+    return _firebaseService.getRememberedEmail(role: role);
+  }
+
   Future<AuthResult> loginUser({
     required String email,
     required String password,
+    bool rememberMe = false,
   }) async {
     final result = await _firebaseService.signInWithEmail(
       email: email,
@@ -432,6 +437,11 @@ class FoodViewUiState extends ChangeNotifier {
       expectedRole: 'user',
     );
     if (result.isSuccess && result.profile != null) {
+      await _firebaseService.saveRememberedEmail(
+        role: 'user',
+        email: email,
+        remember: rememberMe,
+      );
       _applyAuthProfile(result.profile!);
       _firebaseService.triggerPushNotification(
         title: 'Selamat Datang, $userDisplayName!',
@@ -482,6 +492,7 @@ class FoodViewUiState extends ChangeNotifier {
   Future<AuthResult> loginOwner({
     required String email,
     required String password,
+    bool rememberMe = false,
   }) async {
     final result = await _firebaseService.signInWithEmail(
       email: email,
@@ -489,6 +500,11 @@ class FoodViewUiState extends ChangeNotifier {
       expectedRole: 'owner',
     );
     if (result.isSuccess && result.profile != null) {
+      await _firebaseService.saveRememberedEmail(
+        role: 'owner',
+        email: email,
+        remember: rememberMe,
+      );
       _applyAuthProfile(result.profile!);
       _firebaseService.triggerPushNotification(
         title: 'Dashboard $ownerRestaurantName Aktif',

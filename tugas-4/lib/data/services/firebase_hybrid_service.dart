@@ -133,6 +133,8 @@ class FirebaseHybridService {
 
   static const String _localAccountsKey = 'foodview_local_accounts_v1';
   static const String _activeSessionKey = 'foodview_active_session_v1';
+  static const String _rememberedUserEmailKey = 'foodview_remembered_email_user_v1';
+  static const String _rememberedOwnerEmailKey = 'foodview_remembered_email_owner_v1';
 
   Future<void>? _initFuture;
   bool _isFirebaseConnected = false;
@@ -286,6 +288,39 @@ class FirebaseHybridService {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_activeSessionKey);
+    } catch (_) {}
+  }
+
+  String _rememberedEmailKeyForRole(String role) =>
+      role == 'owner' ? _rememberedOwnerEmailKey : _rememberedUserEmailKey;
+
+  /// Mengambil email tersimpan (Remember Me) untuk role tertentu (`'user'` / `'owner'`).
+  Future<String?> getRememberedEmail({required String role}) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final email = prefs.getString(_rememberedEmailKeyForRole(role))?.trim();
+      if (email == null || email.isEmpty) return null;
+      return email;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Menyimpan atau menghapus email Remember Me (hanya email, kata sandi tetap diisi manual).
+  Future<void> saveRememberedEmail({
+    required String role,
+    required String email,
+    required bool remember,
+  }) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final key = _rememberedEmailKeyForRole(role);
+      final normalized = email.trim().toLowerCase();
+      if (remember && normalized.isNotEmpty) {
+        await prefs.setString(key, normalized);
+      } else {
+        await prefs.remove(key);
+      }
     } catch (_) {}
   }
 

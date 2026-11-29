@@ -302,5 +302,146 @@ void main() {
       expect(findFieldByKey('user_email').obscureText, isFalse);
       expect(findFieldByKey('user_password').obscureText, isTrue);
     });
+
+    test('saveRememberedEmail persists email per role across signOut and clears when disabled',
+        () async {
+      final service = FirebaseHybridService.instance;
+
+      await service.saveRememberedEmail(
+        role: 'user',
+        email: 'JASON271@gmail.com',
+        remember: true,
+      );
+      await service.saveRememberedEmail(
+        role: 'owner',
+        email: 'buatikwar@gmail.com',
+        remember: true,
+      );
+
+      expect(await service.getRememberedEmail(role: 'user'), 'jason271@gmail.com');
+      expect(await service.getRememberedEmail(role: 'owner'), 'buatikwar@gmail.com');
+
+      // Logout must NOT clear remembered emails
+      await service.signOut();
+      expect(await service.getRememberedEmail(role: 'user'), 'jason271@gmail.com');
+      expect(await service.getRememberedEmail(role: 'owner'), 'buatikwar@gmail.com');
+
+      // Disabling remember clears only that role's email
+      await service.saveRememberedEmail(
+        role: 'user',
+        email: 'jason271@gmail.com',
+        remember: false,
+      );
+      expect(await service.getRememberedEmail(role: 'user'), isNull);
+      expect(await service.getRememberedEmail(role: 'owner'), 'buatikwar@gmail.com');
+    });
+
+    testWidgets(
+        'Remember Me pre-fills email only (password stays empty) after logout and clears when unchecked',
+        (WidgetTester tester) async {
+      final state = FoodViewUiState();
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: state,
+          child: const MaterialApp(
+            home: UserAuthScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      TextField fieldByKey(String key) {
+        return tester.widget<TextField>(
+          find.descendant(
+            of: find.byKey(ValueKey(key)),
+            matching: find.byType(TextField),
+          ),
+        );
+      }
+
+      Checkbox rememberCheckbox() {
+        return tester.widget<Checkbox>(
+          find.descendant(
+            of: find.byKey(const ValueKey('user_remember_me')),
+            matching: find.byType(Checkbox),
+          ),
+        );
+      }
+
+      // Fill email & password, check "Ingat saya", then login
+      await tester.enterText(
+        find.descendant(
+          of: find.byKey(const ValueKey('user_email')),
+          matching: find.byType(TextField),
+        ),
+        'jason271@gmail.com',
+      );
+      await tester.enterText(
+        find.descendant(
+          of: find.byKey(const ValueKey('user_password')),
+          matching: find.byType(TextField),
+        ),
+        '12345678',
+      );
+      final rememberTile = find.byKey(const ValueKey('user_remember_me'));
+      await tester.ensureVisible(rememberTile);
+      await tester.tap(rememberTile);
+      await tester.pumpAndSettle();
+      expect(rememberCheckbox().value, isTrue);
+
+      final loginBtn = find.widgetWithText(ElevatedButton, 'Masuk');
+      await tester.ensureVisible(loginBtn);
+      await tester.tap(loginBtn);
+      await tester.pump();
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pumpAndSettle();
+      expect(state.isUserLoggedIn, isTrue);
+
+      // Logout and mount a fresh UserAuthScreen
+      await tester.runAsync(() => state.logoutUser());
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: state,
+          child: const MaterialApp(
+            home: UserAuthScreen(key: ValueKey('reopened_user_auth')),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pumpAndSettle();
+
+      // Email is pre-filled and checkbox checked, while password remains empty
+      expect(fieldByKey('user_email').controller?.text, 'jason271@gmail.com');
+      expect(fieldByKey('user_password').controller?.text, isEmpty);
+      expect(rememberCheckbox().value, isTrue);
+
+      // Uncheck Remember Me, type password manually, and login -> clears saved email
+      final rememberTile2 = find.byKey(const ValueKey('user_remember_me'));
+      await tester.ensureVisible(rememberTile2);
+      await tester.tap(rememberTile2);
+      await tester.pumpAndSettle();
+      expect(rememberCheckbox().value, isFalse);
+
+      await tester.enterText(
+        find.descendant(
+          of: find.byKey(const ValueKey('user_password')),
+          matching: find.byType(TextField),
+        ),
+        '12345678',
+      );
+      final loginBtn2 = find.widgetWithText(ElevatedButton, 'Masuk');
+      await tester.ensureVisible(loginBtn2);
+      await tester.tap(loginBtn2);
+      await tester.pump();
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pumpAndSettle();
+
+      final savedAfterUncheck = await tester.runAsync(
+        () => state.getRememberedEmail(role: 'user'),
+      );
+      expect(savedAfterUncheck, isNull);
+    });
   });
 }

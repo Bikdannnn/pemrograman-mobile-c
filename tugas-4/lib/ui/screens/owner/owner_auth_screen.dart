@@ -35,6 +35,7 @@ class _OwnerAuthScreenState extends State<OwnerAuthScreen>
   late bool _isRegister;
   bool _showValidationErrors = false;
   bool _isSubmitting = false;
+  bool _rememberMe = false;
   String? _authError;
   String? _legalFileName;
 
@@ -49,6 +50,24 @@ class _OwnerAuthScreenState extends State<OwnerAuthScreen>
   void initState() {
     super.initState();
     _isRegister = widget.initialIsRegister;
+    if (!_isRegister) {
+      _loadRememberedEmail();
+    }
+  }
+
+  Future<void> _loadRememberedEmail() async {
+    final savedEmail = await context
+        .read<FoodViewUiState>()
+        .getRememberedEmail(role: 'owner');
+    if (!mounted || _isRegister) return;
+    if (savedEmail != null && savedEmail.isNotEmpty) {
+      setState(() {
+        if (_emailController.text.trim().isEmpty) {
+          _emailController.text = savedEmail;
+        }
+        _rememberMe = true;
+      });
+    }
   }
 
   @override
@@ -157,6 +176,7 @@ class _OwnerAuthScreenState extends State<OwnerAuthScreen>
         : await state.loginOwner(
             email: _emailController.text.trim(),
             password: _passwordController.text.trim(),
+            rememberMe: _rememberMe,
           );
 
     if (!mounted) return;
@@ -474,6 +494,14 @@ class _OwnerAuthScreenState extends State<OwnerAuthScreen>
                         errorText: _passwordError,
                         onChanged: (_) => setState(() => _authError = null),
                       ),
+                      const SizedBox(height: 6),
+                      FoodViewRememberMeCheckbox(
+                        key: const ValueKey('owner_remember_me'),
+                        value: _rememberMe,
+                        onChanged: _isSubmitting
+                            ? null
+                            : (val) => setState(() => _rememberMe = val),
+                      ),
                     ],
 
                     if (_authError != null) ...[
@@ -566,6 +594,10 @@ class _OwnerAuthScreenState extends State<OwnerAuthScreen>
                                 _showValidationErrors = false;
                                 _authError = null;
                               });
+                              if (!_isRegister &&
+                                  _emailController.text.trim().isEmpty) {
+                                _loadRememberedEmail();
+                              }
                             },
                     ),
 

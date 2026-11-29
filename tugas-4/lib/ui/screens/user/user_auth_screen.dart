@@ -27,6 +27,7 @@ class _UserAuthScreenState extends State<UserAuthScreen> with ValidationMixin {
   late bool _isRegister;
   bool _showValidationErrors = false;
   bool _isSubmitting = false;
+  bool _rememberMe = false;
   String? _authError;
 
   final TextEditingController _nameController = TextEditingController();
@@ -38,6 +39,24 @@ class _UserAuthScreenState extends State<UserAuthScreen> with ValidationMixin {
   void initState() {
     super.initState();
     _isRegister = widget.initialIsRegister;
+    if (!_isRegister) {
+      _loadRememberedEmail();
+    }
+  }
+
+  Future<void> _loadRememberedEmail() async {
+    final savedEmail = await context
+        .read<FoodViewUiState>()
+        .getRememberedEmail(role: 'user');
+    if (!mounted || _isRegister) return;
+    if (savedEmail != null && savedEmail.isNotEmpty) {
+      setState(() {
+        if (_emailController.text.trim().isEmpty) {
+          _emailController.text = savedEmail;
+        }
+        _rememberMe = true;
+      });
+    }
   }
 
   @override
@@ -126,6 +145,7 @@ class _UserAuthScreenState extends State<UserAuthScreen> with ValidationMixin {
         : await state.loginUser(
             email: _emailController.text.trim(),
             password: _passwordController.text.trim(),
+            rememberMe: _rememberMe,
           );
 
     if (!mounted) return;
@@ -281,6 +301,17 @@ class _UserAuthScreenState extends State<UserAuthScreen> with ValidationMixin {
                       onChanged: (_) => setState(() => _authError = null),
                     ),
 
+                    if (!_isRegister) ...[
+                      const SizedBox(height: 6),
+                      FoodViewRememberMeCheckbox(
+                        key: const ValueKey('user_remember_me'),
+                        value: _rememberMe,
+                        onChanged: _isSubmitting
+                            ? null
+                            : (val) => setState(() => _rememberMe = val),
+                      ),
+                    ],
+
                     if (_authError != null) ...[
                       const SizedBox(height: 12),
                       Container(
@@ -371,6 +402,10 @@ class _UserAuthScreenState extends State<UserAuthScreen> with ValidationMixin {
                                 _showValidationErrors = false;
                                 _authError = null;
                               });
+                              if (!_isRegister &&
+                                  _emailController.text.trim().isEmpty) {
+                                _loadRememberedEmail();
+                              }
                             },
                     ),
 
@@ -541,6 +576,59 @@ class _FoodViewAuthInputFieldState extends State<FoodViewAuthInputField> {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// Checkbox "Ingat saya" untuk menyimpan email login secara lokal (tanpa menyimpan kata sandi).
+class FoodViewRememberMeCheckbox extends StatelessWidget {
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+
+  const FoodViewRememberMeCheckbox({
+    super.key,
+    required this.value,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onChanged == null ? null : () => onChanged!(!value),
+      borderRadius: BorderRadius.circular(6),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 22,
+              height: 22,
+              child: Checkbox(
+                value: value,
+                onChanged: onChanged == null
+                    ? null
+                    : (checked) => onChanged!(checked ?? false),
+                activeColor: AppColors.primaryOrange,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.compact,
+                side: const BorderSide(color: AppColors.borderGray, width: 1.2),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            const Text(
+              'Ingat saya (simpan email)',
+              style: TextStyle(
+                fontSize: 11.5,
+                color: AppColors.textDark,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
