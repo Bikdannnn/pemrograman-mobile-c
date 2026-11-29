@@ -22,12 +22,12 @@ android {
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.mobilec.tugas4.kuliner_kita"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        // Firebase Auth & Cloud Firestore membutuhkan minimal Android API 23 (Marshmallow)
+        minSdk = 23
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        multiDexEnabled = true
     }
 
     buildTypes {
@@ -41,4 +41,9 @@ android {
 
 flutter {
     source = "../.."
+}
+
+// Otomatis mengaktifkan Google Services jika file android/app/google-services.json sudah tersedia
+if (file("google-services.json").exists()) {
+    apply plugin: "com.google.gms.google-services"
 }

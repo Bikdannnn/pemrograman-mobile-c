@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../../core/advanced_dart/mixins.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../components/components.dart';
 import '../../view_models/foodview_ui_state.dart';
@@ -29,9 +30,12 @@ class OwnerAuthScreen extends StatefulWidget {
   State<OwnerAuthScreen> createState() => _OwnerAuthScreenState();
 }
 
-class _OwnerAuthScreenState extends State<OwnerAuthScreen> {
+class _OwnerAuthScreenState extends State<OwnerAuthScreen>
+    with ValidationMixin {
   late bool _isRegister;
   bool _showValidationErrors = false;
+  bool _isSubmitting = false;
+  String? _authError;
   String? _legalFileName;
 
   final TextEditingController _fullNameController = TextEditingController();
@@ -72,12 +76,44 @@ class _OwnerAuthScreenState extends State<OwnerAuthScreen> {
         _passwordController.text.trim().isNotEmpty;
   }
 
+  String? get _emailError {
+    if (!_showValidationErrors) return null;
+    if (_emailController.text.trim().isEmpty) return null;
+    return validateEmail(_emailController.text);
+  }
+
+  String? get _passwordError {
+    if (!_showValidationErrors) return null;
+    if (_passwordController.text.trim().isEmpty) return null;
+    return validatePassword(_passwordController.text);
+  }
+
+  String? get _phoneError {
+    if (!_showValidationErrors || !_isRegister) return null;
+    final clean = _phoneController.text.replaceAll(RegExp(r'[^0-9]'), '');
+    if (_phoneController.text.trim().isEmpty) return null;
+    if (clean.length < 10) return 'No. HP minimal 10 digit angka';
+    return null;
+  }
+
+  bool _validateForm() {
+    if (!_isFormFilled) return false;
+    if (validateEmail(_emailController.text) != null) return false;
+    if (validatePassword(_passwordController.text) != null) return false;
+    if (_isRegister) {
+      final cleanPhone = _phoneController.text.replaceAll(RegExp(r'[^0-9]'), '');
+      if (cleanPhone.length < 10) return false;
+    }
+    return true;
+  }
+
   void _fillDemoOwner() {
     setState(() {
       _showValidationErrors = false;
+      _authError = null;
       if (_isRegister) {
         _fullNameController.text = 'Atik Rosdalinah';
-        _emailController.text = 'buatikwar@gmail.com';
+        _emailController.text = 'buatik.cabang@gmail.com';
         _phoneController.text = '081234152673';
         _passwordController.text = '12345678';
         _restoNameController.text = 'Warung Bu Atik';
@@ -91,27 +127,57 @@ class _OwnerAuthScreenState extends State<OwnerAuthScreen> {
   }
 
   Future<void> _submit() async {
-    if (!_isFormFilled) {
-      setState(() => _showValidationErrors = true);
+    if (_isSubmitting) return;
+    FocusScope.of(context).unfocus();
+
+    if (!_validateForm()) {
+      setState(() {
+        _showValidationErrors = true;
+        _authError = null;
+      });
       return;
     }
 
+    setState(() {
+      _isSubmitting = true;
+      _authError = null;
+    });
+
     final state = context.read<FoodViewUiState>();
+    final result = _isRegister
+        ? await state.registerOwner(
+            fullName: _fullNameController.text.trim(),
+            email: _emailController.text.trim(),
+            phone: _phoneController.text.trim(),
+            password: _passwordController.text.trim(),
+            restaurantName: _restoNameController.text.trim(),
+            restaurantAddress: _restoAddressController.text.trim(),
+            legalFileName: _legalFileName!,
+          )
+        : await state.loginOwner(
+            email: _emailController.text.trim(),
+            password: _passwordController.text.trim(),
+          );
+
+    if (!mounted) return;
+    setState(() => _isSubmitting = false);
+
+    if (!result.isSuccess) {
+      setState(() {
+        _authError = result.errorMessage ?? 'Autentikasi gagal. Coba lagi.';
+      });
+      return;
+    }
+
     if (_isRegister) {
       await FoodViewDialogs.showStatusPopup(
         context,
         message: 'Akun anda\nberhasil dibuat!',
       );
       if (!mounted) return;
-      state.loginOwner(
-        restaurantName: _restoNameController.text,
-        address: _restoAddressController.text,
-      );
-      Navigator.of(context).popUntil((route) => route.isFirst);
-    } else {
-      state.loginOwner();
-      Navigator.of(context).popUntil((route) => route.isFirst);
     }
+
+    Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
   @override
@@ -156,7 +222,7 @@ class _OwnerAuthScreenState extends State<OwnerAuthScreen> {
                             ),
                           ),
                           TextButton(
-                            onPressed: _fillDemoOwner,
+                            onPressed: _isSubmitting ? null : _fillDemoOwner,
                             child: const Text(
                               'Isi Demo',
                               style: TextStyle(
@@ -198,7 +264,7 @@ class _OwnerAuthScreenState extends State<OwnerAuthScreen> {
                         icon: Icons.person_rounded,
                         showError: _showValidationErrors &&
                             _fullNameController.text.trim().isEmpty,
-                        onChanged: (_) => setState(() {}),
+                        onChanged: (_) => setState(() => _authError = null),
                       ),
                       const SizedBox(height: 10),
                       FoodViewAuthInputField(
@@ -208,7 +274,8 @@ class _OwnerAuthScreenState extends State<OwnerAuthScreen> {
                         keyboardType: TextInputType.emailAddress,
                         showError: _showValidationErrors &&
                             _emailController.text.trim().isEmpty,
-                        onChanged: (_) => setState(() {}),
+                        errorText: _emailError,
+                        onChanged: (_) => setState(() => _authError = null),
                       ),
                       const SizedBox(height: 10),
                       FoodViewAuthInputField(
@@ -218,7 +285,8 @@ class _OwnerAuthScreenState extends State<OwnerAuthScreen> {
                         keyboardType: TextInputType.phone,
                         showError: _showValidationErrors &&
                             _phoneController.text.trim().isEmpty,
-                        onChanged: (_) => setState(() {}),
+                        errorText: _phoneError,
+                        onChanged: (_) => setState(() => _authError = null),
                       ),
                       const SizedBox(height: 10),
                       FoodViewAuthInputField(
@@ -228,7 +296,8 @@ class _OwnerAuthScreenState extends State<OwnerAuthScreen> {
                         obscureText: true,
                         showError: _showValidationErrors &&
                             _passwordController.text.trim().isEmpty,
-                        onChanged: (_) => setState(() {}),
+                        errorText: _passwordError,
+                        onChanged: (_) => setState(() => _authError = null),
                       ),
                       const SizedBox(height: 10),
                       FoodViewAuthInputField(
@@ -237,7 +306,7 @@ class _OwnerAuthScreenState extends State<OwnerAuthScreen> {
                         icon: Icons.restaurant_rounded,
                         showError: _showValidationErrors &&
                             _restoNameController.text.trim().isEmpty,
-                        onChanged: (_) => setState(() {}),
+                        onChanged: (_) => setState(() => _authError = null),
                       ),
                       const SizedBox(height: 10),
                       FoodViewAuthInputField(
@@ -246,7 +315,7 @@ class _OwnerAuthScreenState extends State<OwnerAuthScreen> {
                         icon: Icons.location_on_rounded,
                         showError: _showValidationErrors &&
                             _restoAddressController.text.trim().isEmpty,
-                        onChanged: (_) => setState(() {}),
+                        onChanged: (_) => setState(() => _authError = null),
                       ),
                       const SizedBox(height: 10),
 
@@ -256,7 +325,10 @@ class _OwnerAuthScreenState extends State<OwnerAuthScreen> {
                           color: Colors.white,
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(
-                            color: AppColors.borderGray,
+                            color: _showValidationErrors &&
+                                    _legalFileName == null
+                                ? AppColors.errorRed
+                                : AppColors.borderGray,
                             width: 0.9,
                           ),
                         ),
@@ -266,10 +338,13 @@ class _OwnerAuthScreenState extends State<OwnerAuthScreen> {
                           children: [
                             Row(
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.insert_drive_file_rounded,
                                   size: 17,
-                                  color: AppColors.primaryGreen,
+                                  color: _showValidationErrors &&
+                                          _legalFileName == null
+                                      ? AppColors.errorRed
+                                      : AppColors.primaryGreen,
                                 ),
                                 const SizedBox(width: 10),
                                 Text(
@@ -302,6 +377,7 @@ class _OwnerAuthScreenState extends State<OwnerAuthScreen> {
                                           setState(() {
                                             _legalFileName =
                                                 'surat-legalitas-wrg-bu-atik.jpg';
+                                            _authError = null;
                                           });
                                         },
                                         child: Container(
@@ -376,7 +452,8 @@ class _OwnerAuthScreenState extends State<OwnerAuthScreen> {
                         keyboardType: TextInputType.emailAddress,
                         showError: _showValidationErrors &&
                             _emailController.text.trim().isEmpty,
-                        onChanged: (_) => setState(() {}),
+                        errorText: _emailError,
+                        onChanged: (_) => setState(() => _authError = null),
                       ),
                       const SizedBox(height: 12),
                       FoodViewAuthInputField(
@@ -386,7 +463,46 @@ class _OwnerAuthScreenState extends State<OwnerAuthScreen> {
                         obscureText: true,
                         showError: _showValidationErrors &&
                             _passwordController.text.trim().isEmpty,
-                        onChanged: (_) => setState(() {}),
+                        errorText: _passwordError,
+                        onChanged: (_) => setState(() => _authError = null),
+                      ),
+                    ],
+
+                    if (_authError != null) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 9,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.errorRed.withAlpha(20),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: AppColors.errorRed.withAlpha(110),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.error_outline_rounded,
+                              size: 16,
+                              color: AppColors.errorRed,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                _authError!,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  color: AppColors.errorRed,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
 
@@ -397,25 +513,36 @@ class _OwnerAuthScreenState extends State<OwnerAuthScreen> {
                       width: double.infinity,
                       height: 42,
                       child: ElevatedButton(
-                        onPressed: _submit,
+                        onPressed: _isSubmitting ? null : _submit,
                         style: ElevatedButton.styleFrom(
                           backgroundColor: _isFormFilled
                               ? AppColors.primaryOrange
                               : AppColors.disabledButtonGray,
                           foregroundColor:
                               _isFormFilled ? Colors.white : AppColors.textDark,
+                          disabledBackgroundColor:
+                              AppColors.primaryOrange.withAlpha(150),
                           elevation: 0,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(10),
                           ),
                         ),
-                        child: Text(
-                          _isRegister ? 'Buat Akun' : 'Masuk',
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
+                        child: _isSubmitting
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : Text(
+                                _isRegister ? 'Buat Akun' : 'Masuk',
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
                       ),
                     ),
 
@@ -423,26 +550,31 @@ class _OwnerAuthScreenState extends State<OwnerAuthScreen> {
 
                     FoodViewSecondaryButton(
                       text: _isRegister ? 'Masuk' : 'Buat Akun',
-                      onPressed: () {
-                        setState(() {
-                          _isRegister = !_isRegister;
-                          _showValidationErrors = false;
-                        });
-                      },
+                      onPressed: _isSubmitting
+                          ? () {}
+                          : () {
+                              setState(() {
+                                _isRegister = !_isRegister;
+                                _showValidationErrors = false;
+                                _authError = null;
+                              });
+                            },
                     ),
 
                     const SizedBox(height: 16),
 
                     GestureDetector(
-                      onTap: () {
-                        Navigator.of(context).pushReplacement(
-                          MaterialPageRoute(
-                            builder: (_) => UserAuthScreen(
-                              initialIsRegister: _isRegister,
-                            ),
-                          ),
-                        );
-                      },
+                      onTap: _isSubmitting
+                          ? null
+                          : () {
+                              Navigator.of(context).pushReplacement(
+                                MaterialPageRoute(
+                                  builder: (_) => UserAuthScreen(
+                                    initialIsRegister: _isRegister,
+                                  ),
+                                ),
+                              );
+                            },
                       child: Text(
                         _isRegister
                             ? 'Daftar sebagai Pengguna'

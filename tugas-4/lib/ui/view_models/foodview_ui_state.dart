@@ -198,6 +198,13 @@ class FoodViewUiState extends ChangeNotifier {
   Future<void> _initializeServices() async {
     await _firebaseService.initialize();
 
+    // Pulihkan sesi autentikasi terakhir jika ada (Firebase Auth / lokal)
+    final restoredProfile = await _firebaseService.restoreSession();
+    if (restoredProfile != null) {
+      _applyAuthProfile(restoredProfile);
+      notifyListeners();
+    }
+
     // Dapatkan lokasi pengguna terlebih dahulu (GPS atau fallback)
     final position = await _locationService.getCurrentPosition();
     if (position != null) {
@@ -274,19 +281,55 @@ class FoodViewUiState extends ChangeNotifier {
   AppActiveRole _activeRole = AppActiveRole.user;
   AppActiveRole get activeRole => _activeRole;
 
-  bool _isUserLoggedIn = true;
+  bool get isFirebaseConnected => _firebaseService.isFirebaseConnected;
+
+  bool _isUserLoggedIn = false;
   bool get isUserLoggedIn => _isUserLoggedIn;
 
-  bool _isOwnerLoggedIn = true;
+  bool _isOwnerLoggedIn = false;
   bool get isOwnerLoggedIn => _isOwnerLoggedIn;
 
   String userDisplayName = 'Gibran Nur Saleh';
   String userHandle = '@gibnurshl';
+  String userEmail = '';
+  String ownerFullName = 'Atik Rosdalinah';
+  String ownerEmail = '';
+  String ownerPhone = '081234152673';
+  String ownerLegalFileName = 'surat-legalitas-wrg-bu-atik.jpg';
   String ownerRestaurantName = 'Warung Bu Atik';
   String ownerRestaurantAddress = 'Jl. Samata, Borong Indah, Makassar';
   String ownerRestaurantBio =
       'Warung Bu Atik adalah tempat makan khas rumahan yang menyajikan cita rasa autentik Nusantara, '
       'dengan spesialisasi masakan ayam. Didirikan dengan semangat menjaga warisan kuliner Indonesia...';
+
+  void _applyAuthProfile(AuthAccountProfile profile) {
+    if (profile.isOwner) {
+      _isOwnerLoggedIn = true;
+      _activeRole = AppActiveRole.pemilikRestoran;
+      ownerEmail = profile.email;
+      if (profile.name.isNotEmpty) ownerFullName = profile.name;
+      if (profile.phone.isNotEmpty) ownerPhone = profile.phone;
+      if (profile.restaurantName.isNotEmpty) {
+        ownerRestaurantName = profile.restaurantName;
+      }
+      if (profile.restaurantAddress.isNotEmpty) {
+        ownerRestaurantAddress = profile.restaurantAddress;
+      }
+      if (profile.legalFileName.isNotEmpty) {
+        ownerLegalFileName = profile.legalFileName;
+      }
+    } else {
+      _isUserLoggedIn = true;
+      _activeRole = AppActiveRole.user;
+      userEmail = profile.email;
+      if (profile.name.isNotEmpty) userDisplayName = profile.name;
+      if (profile.username.isNotEmpty) {
+        userHandle = profile.username.startsWith('@')
+            ? profile.username
+            : '@${profile.username}';
+      }
+    }
+  }
 
   // State Open-Source API menggunakan Sealed Class `ApiState<T>` (Advance Dart)
   ApiState<List<OpenApiDishModel>> _openDishesState = const ApiInitial();
@@ -321,51 +364,113 @@ class FoodViewUiState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void loginUser({String? email, String? name, String? username}) {
-    _isUserLoggedIn = true;
-    if (name != null && name.trim().isNotEmpty) {
-      userDisplayName = name.trim();
-    }
-    if (username != null && username.trim().isNotEmpty) {
-      userHandle = username.startsWith('@') ? username : '@$username';
-    }
-    _activeRole = AppActiveRole.user;
-    if (email != null) {
-      _firebaseService.signInWithEmail(email, '12345678');
-    }
-    _firebaseService.triggerPushNotification(
-      title: 'Selamat Datang, $userDisplayName!',
-      body: 'Berhasil masuk sebagai Pengguna FoodView.',
+  Future<AuthResult> loginUser({
+    required String email,
+    required String password,
+  }) async {
+    final result = await _firebaseService.signInWithEmail(
+      email: email,
+      password: password,
+      expectedRole: 'user',
     );
-    notifyListeners();
+    if (result.isSuccess && result.profile != null) {
+      _applyAuthProfile(result.profile!);
+      _firebaseService.triggerPushNotification(
+        title: 'Selamat Datang, $userDisplayName!',
+        body: result.isFirebaseAuth
+            ? 'Berhasil masuk ke Firebase sebagai Pengguna FoodView.'
+            : 'Berhasil masuk sebagai Pengguna FoodView.',
+      );
+      notifyListeners();
+    }
+    return result;
   }
 
-  void logoutUser() {
+  Future<AuthResult> registerUser({
+    required String name,
+    required String username,
+    required String email,
+    required String password,
+  }) async {
+    final result = await _firebaseService.registerUserWithEmail(
+      name: name,
+      username: username,
+      email: email,
+      password: password,
+    );
+    if (result.isSuccess && result.profile != null) {
+      _applyAuthProfile(result.profile!);
+      _firebaseService.triggerPushNotification(
+        title: 'Akun Berhasil Dibuat!',
+        body: 'Selamat datang di FoodView, $userDisplayName.',
+      );
+      notifyListeners();
+    }
+    return result;
+  }
+
+  Future<void> logoutUser() async {
+    await _firebaseService.signOut();
     _isUserLoggedIn = false;
+    userEmail = '';
     notifyListeners();
   }
 
-  void loginOwner({String? restaurantName, String? address, String? email}) {
-    _isOwnerLoggedIn = true;
-    if (restaurantName != null && restaurantName.trim().isNotEmpty) {
-      ownerRestaurantName = restaurantName.trim();
-    }
-    if (address != null && address.trim().isNotEmpty) {
-      ownerRestaurantAddress = address.trim();
-    }
-    _activeRole = AppActiveRole.pemilikRestoran;
-    if (email != null) {
-      _firebaseService.signInWithEmail(email, '12345678');
-    }
-    _firebaseService.triggerPushNotification(
-      title: 'Dashboard $ownerRestaurantName Aktif',
-      body: 'Selamat datang di panel manajemen Pemilik Restoran.',
+  Future<AuthResult> loginOwner({
+    required String email,
+    required String password,
+  }) async {
+    final result = await _firebaseService.signInWithEmail(
+      email: email,
+      password: password,
+      expectedRole: 'owner',
     );
-    notifyListeners();
+    if (result.isSuccess && result.profile != null) {
+      _applyAuthProfile(result.profile!);
+      _firebaseService.triggerPushNotification(
+        title: 'Dashboard $ownerRestaurantName Aktif',
+        body: result.isFirebaseAuth
+            ? 'Terhubung ke Firebase di panel manajemen Pemilik Restoran.'
+            : 'Selamat datang di panel manajemen Pemilik Restoran.',
+      );
+      notifyListeners();
+    }
+    return result;
   }
 
-  void logoutOwner() {
+  Future<AuthResult> registerOwner({
+    required String fullName,
+    required String email,
+    required String phone,
+    required String password,
+    required String restaurantName,
+    required String restaurantAddress,
+    required String legalFileName,
+  }) async {
+    final result = await _firebaseService.registerOwnerWithEmail(
+      fullName: fullName,
+      email: email,
+      phone: phone,
+      password: password,
+      restaurantName: restaurantName,
+      restaurantAddress: restaurantAddress,
+      legalFileName: legalFileName,
+    );
+    if (result.isSuccess && result.profile != null) {
+      _applyAuthProfile(result.profile!);
+      _firebaseService.triggerPushNotification(
+        title: 'Akun $ownerRestaurantName Terdaftar!',
+        body: 'Panel manajemen Pemilik Restoran siap digunakan.',
+      );
+      notifyListeners();
+    }
+    return result;
+  }
+
+  Future<void> logoutOwner() async {
+    await _firebaseService.signOut();
     _isOwnerLoggedIn = false;
+    ownerEmail = '';
     notifyListeners();
   }
 

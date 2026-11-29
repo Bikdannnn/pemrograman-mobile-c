@@ -789,11 +789,13 @@ class FoodViewSettingsScreen extends StatelessWidget {
                   await FoodViewDialogs.showLogoutConfirmDialog(context);
               if (confirmed && context.mounted) {
                 if (isOwner) {
-                  state.logoutOwner();
+                  await state.logoutOwner();
                 } else {
-                  state.logoutUser();
+                  await state.logoutUser();
                 }
-                Navigator.of(context).pop();
+                if (context.mounted) {
+                  Navigator.of(context).pop();
+                }
               }
             },
           ),

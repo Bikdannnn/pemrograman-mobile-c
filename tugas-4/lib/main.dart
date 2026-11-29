@@ -8,8 +8,9 @@ import 'ui/screens/splash/splash_screen.dart';
 import 'ui/screens/user/user_main_screen.dart';
 import 'ui/view_models/foodview_ui_state.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await FirebaseHybridService.instance.initialize();
   runApp(
     ChangeNotifierProvider(
       create: (_) => FoodViewUiState(),

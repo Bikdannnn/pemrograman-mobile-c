@@ -15,7 +15,7 @@ class FoodViewDialogs {
     required String message,
     Duration autoDismiss = const Duration(milliseconds: 1300),
   }) async {
-    showDialog<void>(
+    await showDialog<void>(
       context: context,
       barrierColor: Colors.black26,
       builder: (ctx) {
