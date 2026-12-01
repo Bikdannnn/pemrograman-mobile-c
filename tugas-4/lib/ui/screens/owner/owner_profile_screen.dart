@@ -58,32 +58,58 @@ class OwnerProfileScreen extends StatelessWidget {
     }
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 20),
+      padding: const EdgeInsets.fromLTRB(18, 22, 18, 96),
       child: Column(
         children: [
-          const Text(
-            'Profil Restoran',
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              color: AppColors.textDark,
-            ),
+          // Avatar Restoran + Badge Kamera Oranye
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Container(
+                width: 92,
+                height: 92,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: AppColors.softSage,
+                  border: Border.all(color: Colors.white, width: 4),
+                  boxShadow: AppShadows.card,
+                ),
+                child: const Icon(
+                  Icons.storefront_rounded,
+                  size: 42,
+                  color: AppColors.primaryGreen,
+                ),
+              ),
+              Positioned(
+                right: 0,
+                bottom: 0,
+                child: GestureDetector(
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const OwnerRestaurantFormScreen(),
+                      ),
+                    );
+                  },
+                  child: Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      color: AppColors.warmBrown,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white, width: 2.5),
+                    ),
+                    child: const Icon(
+                      Icons.edit_rounded,
+                      size: 14,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 18),
-          Container(
-            width: 82,
-            height: 82,
-            decoration: const BoxDecoration(
-              shape: BoxShape.circle,
-              color: AppColors.lightGreenPill,
-            ),
-            child: const Icon(
-              Icons.storefront_rounded,
-              size: 44,
-              color: AppColors.primaryGreen,
-            ),
-          ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 14),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -95,13 +121,13 @@ class OwnerProfileScreen extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
+                    fontSize: 21,
+                    fontWeight: FontWeight.w800,
                     color: AppColors.textDark,
                   ),
                 ),
               ),
-              const SizedBox(width: 4),
+              const SizedBox(width: 6),
               InkWell(
                 onTap: () {
                   Navigator.of(context).push(
@@ -110,46 +136,167 @@ class OwnerProfileScreen extends StatelessWidget {
                     ),
                   );
                 },
-                child: const Icon(
-                  Icons.edit_rounded,
-                  size: 15,
-                  color: AppColors.primaryGreen,
+                borderRadius: BorderRadius.circular(12),
+                child: const Padding(
+                  padding: EdgeInsets.all(4),
+                  child: Icon(
+                    Icons.edit_rounded,
+                    size: 16,
+                    color: AppColors.textMuted,
+                  ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 8),
+
+          // Pill Role + Email + Firebase Auth
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
-              color: AppColors.lightGreenPill,
-              borderRadius: BorderRadius.circular(12),
+              color: AppColors.softSurface,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.borderGray.withAlpha(110)),
             ),
-            child: Text(
-              '${state.currentUserRole.displayLabel}'
-              '${state.ownerEmail.isNotEmpty ? ' • ${state.ownerEmail}' : ''}'
-              ' • ${state.isFirebaseConnected ? 'Firebase Auth' : 'Local Auth'}',
-              style: const TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w600,
-                color: AppColors.primaryGreen,
-              ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.verified_user_outlined,
+                  size: 13,
+                  color: AppColors.primaryGreen,
+                ),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    '${state.currentUserRole.displayLabel}'
+                    '${state.ownerEmail.isNotEmpty ? ' • ${state.ownerEmail}' : ''}'
+                    ' • ${state.isFirebaseConnected ? 'Firebase Auth' : 'Local Auth'}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.primaryGreen,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 8),
-          Text(
-            state.ownerRestaurantBio,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 10.5,
-              color: AppColors.textGray,
-              height: 1.4,
+
+          const SizedBox(height: 16),
+
+          // Kartu Status Warung
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(18),
+              boxShadow: AppShadows.card,
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: AppColors.softSurface,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
+                    Icons.access_time_rounded,
+                    size: 20,
+                    color: AppColors.primaryGreen,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Status Warung',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textDark,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        state.ownerRestaurantAddress.isNotEmpty
+                            ? state.ownerRestaurantAddress
+                            : (state.ownerRestaurantBio.isNotEmpty
+                                ? state.ownerRestaurantBio
+                                : 'Lengkapi data restoran Anda'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryGreen,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: const Text(
+                    'Aktif',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 28),
+
+          const SizedBox(height: 22),
+
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 4),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'AKSI KELOLA MITRA',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.7,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+                Text(
+                  '4 Layanan',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textGray,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+
           _OwnerActionRow(
             icon: Icons.add_business_rounded,
             label: 'Entri / Impor Restoran',
+            subtitle: 'Sinkronisasi data warung & lokasi peta',
             onTap: () {
               Navigator.of(context).push(
                 MaterialPageRoute(
@@ -159,8 +306,10 @@ class OwnerProfileScreen extends StatelessWidget {
             },
           ),
           _OwnerActionRow(
-            icon: Icons.favorite_rounded,
+            icon: Icons.restaurant_menu_rounded,
+            iconColor: AppColors.warmBrown,
             label: 'Manajemen Menu',
+            subtitle: 'Kelola katalog hidangan, harga & deskripsi',
             onTap: () {
               Navigator.of(context).push(
                 MaterialPageRoute(
@@ -170,8 +319,9 @@ class OwnerProfileScreen extends StatelessWidget {
             },
           ),
           _OwnerActionRow(
-            icon: Icons.history_rounded,
+            icon: Icons.rate_review_outlined,
             label: 'Lihat Rating & Review',
+            subtitle: 'Pantau ulasan & penilaian pelanggan',
             onTap: () {
               Navigator.of(context).push(
                 MaterialPageRoute(
@@ -183,6 +333,7 @@ class OwnerProfileScreen extends StatelessWidget {
           _OwnerActionRow(
             icon: Icons.settings_outlined,
             label: 'Pengaturan',
+            subtitle: 'Privasi akun, notifikasi & preferensi',
             onTap: () {
               Navigator.of(context).push(
                 MaterialPageRoute(
@@ -199,42 +350,81 @@ class OwnerProfileScreen extends StatelessWidget {
 
 class _OwnerActionRow extends StatelessWidget {
   final IconData icon;
+  final Color iconColor;
   final String label;
+  final String subtitle;
   final VoidCallback onTap;
 
   const _OwnerActionRow({
     required this.icon,
+    this.iconColor = AppColors.primaryGreen,
     required this.label,
+    required this.subtitle,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        child: Row(
-          children: [
-            Icon(icon, size: 20, color: AppColors.primaryGreen),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.textDark,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(18),
+          child: Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              boxShadow: AppShadows.card,
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: AppColors.softSurface,
+                    borderRadius: BorderRadius.circular(13),
+                  ),
+                  child: Icon(icon, size: 21, color: iconColor),
                 ),
-              ),
+                const SizedBox(width: 13),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        label,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textDark,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AppColors.textGray,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  size: 20,
+                  color: AppColors.textGray,
+                ),
+              ],
             ),
-            const Icon(
-              Icons.chevron_right_rounded,
-              size: 20,
-              color: AppColors.textDark,
-            ),
-          ],
+          ),
         ),
       ),
     );

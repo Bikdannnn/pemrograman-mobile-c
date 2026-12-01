@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../components/components.dart';
 import '../../view_models/foodview_ui_state.dart';
 import 'user_auth_screen.dart';
@@ -22,8 +23,10 @@ class _UserMainScreenState extends State<UserMainScreen> {
     final state = context.watch<FoodViewUiState>();
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.canvasBg,
+      extendBody: true,
       body: SafeArea(
+        bottom: false,
         child: IndexedStack(
           index: _currentIndex,
           children: [

@@ -1,22 +1,25 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 
-/// Tombol utama oranye sesuai `Components.svg` (memiliki state default `#F0A04B`,
-/// ditekan `#D9750B`, dan nonaktif `#E0E0E0`).
+/// Tombol utama pill oranye sesuai design system FoodView modern.
 class FoodViewPrimaryButton extends StatelessWidget {
   final String text;
   final VoidCallback? onPressed;
   final bool enabled;
   final double height;
   final double borderRadius;
+  final IconData? trailingIcon;
+  final IconData? leadingIcon;
 
   const FoodViewPrimaryButton({
     super.key,
     required this.text,
     this.onPressed,
     this.enabled = true,
-    this.height = 42,
-    this.borderRadius = 10,
+    this.height = 46,
+    this.borderRadius = 24,
+    this.trailingIcon,
+    this.leadingIcon,
   });
 
   @override
@@ -39,9 +42,9 @@ class FoodViewPrimaryButton extends StatelessWidget {
           }),
           foregroundColor: WidgetStateProperty.resolveWith((states) {
             if (!enabled || states.contains(WidgetState.disabled)) {
-              return AppColors.textDark;
+              return AppColors.textGray;
             }
-            return Colors.white;
+            return AppColors.textDark;
           }),
           shape: WidgetStatePropertyAll(
             RoundedRectangleBorder(
@@ -49,19 +52,33 @@ class FoodViewPrimaryButton extends StatelessWidget {
             ),
           ),
         ),
-        child: Text(
-          text,
-          style: const TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-          ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (leadingIcon != null) ...[
+              Icon(leadingIcon, size: 16),
+              const SizedBox(width: 7),
+            ],
+            Text(
+              text,
+              style: const TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            if (trailingIcon != null) ...[
+              const SizedBox(width: 7),
+              Icon(trailingIcon, size: 16),
+            ],
+          ],
         ),
       ),
     );
   }
 }
 
-/// Tombol sekunder abu-abu (`#E0E0E0`) untuk aksi kedua di layar Masuk/Buat Akun.
+/// Tombol sekunder modern berbentuk pill lembut.
 class FoodViewSecondaryButton extends StatelessWidget {
   final String text;
   final VoidCallback onPressed;
@@ -71,7 +88,7 @@ class FoodViewSecondaryButton extends StatelessWidget {
     super.key,
     required this.text,
     required this.onPressed,
-    this.height = 42,
+    this.height = 46,
   });
 
   @override
@@ -82,17 +99,18 @@ class FoodViewSecondaryButton extends StatelessWidget {
       child: ElevatedButton(
         onPressed: onPressed,
         style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.disabledButtonGray,
+          backgroundColor: AppColors.softSurface,
           foregroundColor: AppColors.textDark,
           elevation: 0,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(24),
+            side: const BorderSide(color: AppColors.borderGray, width: 0.9),
           ),
         ),
         child: Text(
           text,
           style: const TextStyle(
-            fontSize: 13,
+            fontSize: 13.5,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -101,9 +119,7 @@ class FoodViewSecondaryButton extends StatelessWidget {
   }
 }
 
-/// Tombol bulat Favorit (Heart) sesuai `Components.svg`:
-/// - Aktif: lingkaran oranye `#F0A04B` dengan ikon hati putih
-/// - Nonaktif: lingkaran putih/abu terang dengan ikon hati oranye `#F0A04B`
+/// Tombol bulat Favorit (Heart) bergaya floating circular card modern.
 class FoodViewFavoriteButton extends StatelessWidget {
   final bool isFavorite;
   final VoidCallback onTap;
@@ -113,7 +129,7 @@ class FoodViewFavoriteButton extends StatelessWidget {
     super.key,
     required this.isFavorite,
     required this.onTap,
-    this.size = 34,
+    this.size = 38,
   });
 
   @override
@@ -121,35 +137,25 @@ class FoodViewFavoriteButton extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
+        duration: const Duration(milliseconds: 180),
         width: size,
         height: size,
         decoration: BoxDecoration(
           color: isFavorite ? AppColors.primaryOrange : Colors.white,
           shape: BoxShape.circle,
-          border: Border.all(
-            color: AppColors.primaryOrange,
-            width: 1.2,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withAlpha(18),
-              blurRadius: 4,
-              offset: const Offset(0, 2),
-            ),
-          ],
+          boxShadow: AppShadows.subtle,
         ),
         child: Icon(
-          Icons.favorite_rounded,
-          size: size * 0.56,
-          color: isFavorite ? Colors.white : AppColors.primaryOrange,
+          isFavorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+          size: size * 0.52,
+          color: isFavorite ? Colors.white : AppColors.warmBrown,
         ),
       ),
     );
   }
 }
 
-/// Tombol bulat Chat Toko berwarna oranye `#F0A04B` di samping tombol Favorit.
+/// Tombol bulat Chat Toko berwarna oranye (tetap dipertahankan untuk kompatibilitas).
 class FoodViewChatCircleButton extends StatelessWidget {
   final VoidCallback onTap;
   final double size;
@@ -157,7 +163,7 @@ class FoodViewChatCircleButton extends StatelessWidget {
   const FoodViewChatCircleButton({
     super.key,
     required this.onTap,
-    this.size = 34,
+    this.size = 36,
   });
 
   @override
@@ -170,13 +176,7 @@ class FoodViewChatCircleButton extends StatelessWidget {
         decoration: BoxDecoration(
           color: AppColors.primaryOrange,
           shape: BoxShape.circle,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withAlpha(18),
-              blurRadius: 4,
-              offset: const Offset(0, 2),
-            ),
-          ],
+          boxShadow: AppShadows.subtle,
         ),
         child: Icon(
           Icons.chat_bubble_outline_rounded,

@@ -3,9 +3,8 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import '../../core/theme/app_theme.dart';
 
-/// Komponen Peta Lokasi Restoran sesuai `Components.svg` & `USER.svg`:
-/// - Menampilkan koordinat spesifik tiap restoran menggunakan **OpenStreetMap Tile API** (`flutter_map`).
-/// - Ketika diketuk, menampilkan overlay gelap dengan tautan Google Maps.
+/// Komponen Peta Lokasi Restoran menggunakan OpenStreetMap Tile API (`flutter_map`)
+/// dengan desain pin hijau tua `#183A1D` dan tombol pill putih `Lihat di Maps`.
 class FoodViewMapCard extends StatefulWidget {
   final String restaurantName;
   final String address;
@@ -13,6 +12,8 @@ class FoodViewMapCard extends StatefulWidget {
   final double longitude;
   final String? mapsUrl;
   final double height;
+  final Widget? topLeftOverlay;
+  final Widget? topRightOverlay;
 
   const FoodViewMapCard({
     super.key,
@@ -21,7 +22,9 @@ class FoodViewMapCard extends StatefulWidget {
     required this.latitude,
     required this.longitude,
     this.mapsUrl,
-    this.height = 195,
+    this.height = 230,
+    this.topLeftOverlay,
+    this.topRightOverlay,
   });
 
   @override
@@ -40,79 +43,161 @@ class _FoodViewMapCardState extends State<FoodViewMapCard> {
         : 'https://www.google.com/maps/search/?api=1&query='
             '${widget.latitude},${widget.longitude}';
 
-    return GestureDetector(
-      onTap: () => setState(() => _showOverlay = !_showOverlay),
-      child: SizedBox(
-        width: double.infinity,
-        height: widget.height,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            FlutterMap(
-              key: ValueKey('${widget.latitude}_${widget.longitude}'),
-              options: MapOptions(
-                initialCenter: center,
-                initialZoom: 15.2,
-                onTap: (_, __) =>
-                    setState(() => _showOverlay = !_showOverlay),
+    return SizedBox(
+      width: double.infinity,
+      height: widget.height,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          FlutterMap(
+            key: ValueKey('${widget.latitude}_${widget.longitude}'),
+            options: MapOptions(
+              initialCenter: center,
+              initialZoom: 15.2,
+              onTap: (_, __) => setState(() => _showOverlay = !_showOverlay),
+            ),
+            children: [
+              TileLayer(
+                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                userAgentPackageName: 'com.mobilec.tugas4.kuliner_kita',
               ),
-              children: [
-                TileLayer(
-                  urlTemplate:
-                      'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                  userAgentPackageName: 'com.mobilec.tugas4.kuliner_kita',
-                ),
-                MarkerLayer(
-                  markers: [
-                    Marker(
-                      point: center,
-                      width: 200,
-                      height: 64,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(6),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withAlpha(45),
-                                  blurRadius: 4,
-                                ),
-                              ],
-                            ),
-                            child: Text(
-                              widget.restaurantName.toUpperCase(),
-                              style: const TextStyle(
-                                fontSize: 9.5,
-                                fontWeight: FontWeight.w800,
-                                color: Color(0xFFC62828),
+              MarkerLayer(
+                markers: [
+                  Marker(
+                    point: center,
+                    width: 220,
+                    height: 62,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 11,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.primaryGreen,
+                            borderRadius: BorderRadius.circular(20),
+                            boxShadow: AppShadows.floating,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.restaurant_rounded,
+                                size: 12,
+                                color: AppColors.primaryOrange,
                               ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                              const SizedBox(width: 5),
+                              Flexible(
+                                child: Text(
+                                  widget.restaurantName.toUpperCase(),
+                                  style: const TextStyle(
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 0.4,
+                                    color: Colors.white,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
                           ),
-                          const Icon(
-                            Icons.location_on_rounded,
-                            size: 34,
-                            color: Color(0xFFD32F2F),
-                          ),
-                        ],
+                        ),
+                        const Icon(
+                          Icons.arrow_drop_down_rounded,
+                          size: 20,
+                          color: AppColors.primaryGreen,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+
+          // Vignette halus di bagian bawah peta
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: 56,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.transparent,
+                      AppColors.primaryGreen.withAlpha(80),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+
+          if (widget.topLeftOverlay != null)
+            Positioned(
+              top: 12,
+              left: 14,
+              child: widget.topLeftOverlay!,
+            ),
+
+          if (widget.topRightOverlay != null)
+            Positioned(
+              top: 12,
+              right: 14,
+              child: widget.topRightOverlay!,
+            ),
+
+          // Tombol pill putih "Lihat di Maps" di kanan bawah peta
+          Positioned(
+            right: 14,
+            bottom: 12,
+            child: GestureDetector(
+              onTap: () => setState(() => _showOverlay = !_showOverlay),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 7,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: AppShadows.subtle,
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.explore_outlined,
+                      size: 14,
+                      color: AppColors.warmBrown,
+                    ),
+                    SizedBox(width: 5),
+                    Text(
+                      'Lihat di Maps',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.primaryGreen,
                       ),
                     ),
                   ],
                 ),
-              ],
+              ),
             ),
+          ),
 
-            if (_showOverlay)
-              Container(
-                color: Colors.black.withAlpha(125),
+          if (_showOverlay)
+            GestureDetector(
+              onTap: () => setState(() => _showOverlay = false),
+              child: Container(
+                color: Colors.black.withAlpha(140),
                 alignment: Alignment.center,
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: Column(
@@ -122,17 +207,17 @@ class _FoodViewMapCardState extends State<FoodViewMapCard> {
                       'Lihat ${widget.restaurantName} di Maps',
                       style: const TextStyle(
                         color: Colors.white,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                    const SizedBox(height: 3),
+                    const SizedBox(height: 6),
                     Text(
                       resolvedMapsUrl,
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                         color: Colors.white,
-                        fontSize: 11.5,
+                        fontSize: 11,
                         decoration: TextDecoration.underline,
                         decorationColor: Colors.white,
                       ),
@@ -140,14 +225,14 @@ class _FoodViewMapCardState extends State<FoodViewMapCard> {
                   ],
                 ),
               ),
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }
 }
 
-/// Kartu Kategori Foto Persegi dengan Overlay Judul (`Ayam Semur`) sesuai `Components.svg`.
+/// Kartu Kategori Foto Persegi dengan Overlay Judul (dipertahankan untuk kompatibilitas).
 class FoodViewCategoryOverlayCard extends StatefulWidget {
   final String title;
   final String imageAsset;
@@ -177,7 +262,7 @@ class _FoodViewCategoryOverlayCardState
         widget.onTap?.call();
       },
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(14),
         child: SizedBox(
           width: 140,
           height: 140,
@@ -188,10 +273,10 @@ class _FoodViewCategoryOverlayCardState
                 widget.imageAsset,
                 fit: BoxFit.cover,
                 errorBuilder: (_, __, ___) => Container(
-                  color: AppColors.chipGray,
+                  color: AppColors.softSage,
                   child: const Icon(
                     Icons.restaurant_rounded,
-                    color: Colors.black26,
+                    color: AppColors.primaryGreen,
                   ),
                 ),
               ),

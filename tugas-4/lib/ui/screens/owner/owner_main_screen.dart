@@ -85,8 +85,10 @@ class OwnerMainScreen extends StatelessWidget {
     }
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.canvasBg,
+      extendBody: true,
       body: SafeArea(
+        bottom: false,
         child: IndexedStack(
           index: state.ownerTabIndex,
           children: const [

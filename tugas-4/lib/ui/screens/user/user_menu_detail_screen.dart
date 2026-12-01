@@ -79,7 +79,7 @@ class _UserMenuDetailScreenState extends State<UserMenuDetailScreen> {
     final isReadyToSend = _reviewController.text.trim().isNotEmpty;
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.canvasBg,
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(18, 10, 18, 24),

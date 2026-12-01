@@ -7,10 +7,10 @@ import '../../view_models/foodview_ui_state.dart';
 import 'user_auth_screen.dart';
 import 'user_menu_detail_screen.dart';
 
-/// Layar Detail Restoran Dinamis sesuai `USER.svg`:
-/// - Menampilkan Peta OpenStreetMap Live sesuai koordinat asli restoran yang dipilih (`latitude`, `longitude`)
-/// - Menampilkan Menu spesifik milik restoran yang dipilih (`state.getMenusForRestaurant(restaurant)`)
-/// - Menampilkan Tentang & Ulasan spesifik restoran tersebut beserta rangkuman Record `calculateRatingSummary`
+/// Layar Detail Restoran Modern:
+/// - Peta OpenStreetMap Live dengan pin hijau tua, tombol Back & Favorite melayang, dan tombol "Lihat di Maps"
+/// - Header info restoran: judul hijau tua bold, badge rating peach, pill jam buka, alamat & telepon
+/// - Segmented Pill Tab Bar: `Menu`, `Tentang`, `Ulasan (N)`
 class UserRestaurantDetailScreen extends StatefulWidget {
   final RestaurantModel restaurant;
 
@@ -75,6 +75,17 @@ class _UserRestaurantDetailScreenState
     }
   }
 
+  String _starLabel(int stars) {
+    return switch (stars) {
+      5 => 'Sangat Enak!',
+      4 => 'Enak!',
+      3 => 'Cukup Baik',
+      2 => 'Kurang',
+      1 => 'Perlu Perbaikan',
+      _ => 'Pilih Bintang',
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = context.watch<FoodViewUiState>();
@@ -91,146 +102,248 @@ class _UserRestaurantDetailScreenState
           m.description.toLowerCase().contains(menuQuery);
     }).toList();
 
+    final (:average, :totalCount, starCounts: _) = calculateRatingSummary(
+      restaurant.reviews.map((e) => e.rating),
+    );
+
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.canvasBg,
       body: SafeArea(
         child: SingleChildScrollView(
+          padding: const EdgeInsets.only(bottom: 32),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Peta Lokasi Spesifik Restoran (OpenStreetMap Live + Peta Statis Figma)
+              // Peta OpenStreetMap Live dengan tombol Back & Favorit melayang
               FoodViewMapCard(
                 restaurantName: restaurant.name,
                 address: restaurant.address,
                 latitude: restaurant.latitude,
                 longitude: restaurant.longitude,
-                height: 195,
-              ),
-
-              // Baris Aksi (Back, Chat, Favorite)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 10, 18, 4),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    IconButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(
-                        Icons.arrow_back_rounded,
-                        color: AppColors.primaryGreen,
-                      ),
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(),
+                height: 230,
+                topLeftOverlay: GestureDetector(
+                  onTap: () => Navigator.of(context).pop(),
+                  child: Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                      boxShadow: AppShadows.subtle,
                     ),
-                    Row(
-                      children: [
-                        FoodViewFavoriteButton(
-                          isFavorite: restaurant.isFavorite,
-                          onTap: () async {
-                            if (!await _ensureLoggedIn(state)) return;
-                            state.toggleRestaurantFavorite(restaurant.id);
-                          },
-                        ),
-                      ],
+                    child: const Icon(
+                      Icons.arrow_back_rounded,
+                      size: 20,
+                      color: AppColors.primaryGreen,
                     ),
-                  ],
+                  ),
+                ),
+                topRightOverlay: FoodViewFavoriteButton(
+                  isFavorite: restaurant.isFavorite,
+                  onTap: () async {
+                    if (!await _ensureLoggedIn(state)) return;
+                    state.toggleRestaurantFavorite(restaurant.id);
+                  },
                 ),
               ),
 
-              // Informasi Restoran
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
+              // Bagian Info Restoran (Permukaan Putih Bersih)
+              Container(
+                width: double.infinity,
+                color: Colors.white,
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       restaurant.name,
                       style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textDark,
+                        fontSize: 21,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.primaryGreen,
+                        height: 1.2,
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      restaurant.category,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: AppColors.textGray,
+                    const SizedBox(height: 8),
+
+                    // Badge Rating Peach + Jumlah Ulasan
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.softPeach,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.star_rounded,
+                                size: 14,
+                                color: AppColors.starYellow,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                average > 0 ? average.toStringAsFixed(1) : '-',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.warmBrown,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            totalCount > 0
+                                ? '$totalCount ulasan'
+                                : (restaurant.category.isNotEmpty
+                                    ? restaurant.category
+                                    : 'Belum ada ulasan'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    if (restaurant.hours.isNotEmpty || restaurant.is24Hours) ...[
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 11,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.softSurface,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 7,
+                              height: 7,
+                              decoration: const BoxDecoration(
+                                color: AppColors.greenOnline,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            const Text(
+                              'Buka',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.primaryGreen,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                '• ${restaurant.hours.isNotEmpty ? restaurant.hours : '24 Jam'}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  color: AppColors.textMuted,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+
+                    const SizedBox(height: 12),
+                    if (restaurant.address.isNotEmpty)
+                      _infoRow(Icons.location_on_outlined, restaurant.address),
+                    if (restaurant.phone.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      _infoRow(Icons.phone_outlined, restaurant.phone),
+                    ],
+
+                    if (restaurant.galleryAssets.isNotEmpty) ...[
+                      const SizedBox(height: 14),
+                      SizedBox(
+                        height: 120,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: restaurant.galleryAssets.length,
+                          separatorBuilder: (_, __) => const SizedBox(width: 10),
+                          itemBuilder: (context, index) {
+                            return FoodViewUniversalImage(
+                              imagePath: restaurant.galleryAssets[index],
+                              width: 150,
+                              height: 120,
+                              borderRadius: BorderRadius.circular(14),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+
+                    const SizedBox(height: 16),
+
+                    // Segmented Pill Tab Bar: Menu | Tentang | Ulasan
+                    Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: AppColors.segmentedBg,
+                        borderRadius: BorderRadius.circular(28),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: _SegmentedTabButton(
+                              label: 'Menu (${restaurantMenus.length})',
+                              selected: _selectedTab == 0,
+                              onTap: () => setState(() => _selectedTab = 0),
+                            ),
+                          ),
+                          Expanded(
+                            child: _SegmentedTabButton(
+                              label: 'Tentang',
+                              selected: _selectedTab == 1,
+                              onTap: () => setState(() => _selectedTab = 1),
+                            ),
+                          ),
+                          Expanded(
+                            child: _SegmentedTabButton(
+                              label: 'Ulasan (${restaurant.reviews.length})',
+                              selected: _selectedTab == 2,
+                              onTap: () => setState(() => _selectedTab = 2),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 6),
-                    _infoRow(Icons.location_on_rounded, restaurant.address),
-                    const SizedBox(height: 3),
-                    _infoRow(Icons.access_time_filled_rounded, restaurant.hours),
-                    const SizedBox(height: 3),
-                    _infoRow(Icons.phone_rounded, restaurant.phone),
                   ],
                 ),
               ),
 
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
 
-              // Galeri Foto Horizontal Spesifik Restoran
-              SizedBox(
-                height: 145,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  itemCount: restaurant.galleryAssets.length,
-                  separatorBuilder: (_, __) => const SizedBox(width: 10),
-                  itemBuilder: (context, index) {
-                    return FoodViewUniversalImage(
-                      imagePath: restaurant.galleryAssets[index],
-                      width: 155,
-                      height: 145,
-                      borderRadius: BorderRadius.circular(10),
-                    );
-                  },
-                ),
-              ),
-
-              const SizedBox(height: 14),
-
-              // 3 Pill Tabs: Menu | Tentang | Ulasan
+              // Konten Tab
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Row(
-                  children: [
-                    _PillTabButton(
-                      label: 'Menu (${restaurantMenus.length})',
-                      selected: _selectedTab == 0,
-                      onTap: () => setState(() => _selectedTab = 0),
-                    ),
-                    const SizedBox(width: 8),
-                    _PillTabButton(
-                      label: 'Tentang',
-                      selected: _selectedTab == 1,
-                      onTap: () => setState(() => _selectedTab = 1),
-                    ),
-                    const SizedBox(width: 8),
-                    _PillTabButton(
-                      label: 'Ulasan (${restaurant.reviews.length})',
-                      selected: _selectedTab == 2,
-                      onTap: () => setState(() => _selectedTab = 2),
-                    ),
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: 12),
-
-              // Isi Tab
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
+                padding: const EdgeInsets.symmetric(horizontal: 18),
                 child: switch (_selectedTab) {
                   0 => _buildMenuTab(filteredMenus),
                   1 => _buildTentangTab(restaurant),
                   _ => _buildUlasanTab(state, restaurant),
                 },
               ),
-
-              const SizedBox(height: 24),
             ],
           ),
         ),
@@ -240,15 +353,20 @@ class _UserRestaurantDetailScreenState
 
   Widget _infoRow(IconData icon, String text) {
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 13, color: AppColors.primaryGreen),
-        const SizedBox(width: 6),
+        Padding(
+          padding: const EdgeInsets.only(top: 1),
+          child: Icon(icon, size: 15, color: AppColors.primaryGreen),
+        ),
+        const SizedBox(width: 8),
         Expanded(
           child: Text(
             text,
             style: const TextStyle(
-              fontSize: 10.5,
-              color: AppColors.textDark,
+              fontSize: 12,
+              color: AppColors.textMuted,
+              height: 1.35,
             ),
           ),
         ),
@@ -268,13 +386,19 @@ class _UserRestaurantDetailScreenState
         ),
         const SizedBox(height: 14),
         if (menus.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 24),
-            child: Center(
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(18),
+              boxShadow: AppShadows.card,
+            ),
+            child: const Center(
               child: Text(
-                'Belum ada menu dari API untuk restoran ini.',
+                'Belum ada menu untuk restoran ini.',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 11, color: AppColors.textGray),
+                style: TextStyle(fontSize: 12, color: AppColors.textGray),
               ),
             ),
           )
@@ -285,9 +409,9 @@ class _UserRestaurantDetailScreenState
             itemCount: menus.length,
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 2,
-              crossAxisSpacing: 14,
-              mainAxisSpacing: 14,
-              childAspectRatio: 0.88,
+              crossAxisSpacing: 12,
+              mainAxisSpacing: 12,
+              childAspectRatio: 0.86,
             ),
             itemBuilder: (context, index) {
               final m = menus[index];
@@ -311,18 +435,54 @@ class _UserRestaurantDetailScreenState
   }
 
   Widget _buildTentangTab(RestaurantModel restaurant) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 4, bottom: 20),
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: AppShadows.card,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          const Row(
+            children: [
+              Icon(
+                Icons.storefront_outlined,
+                size: 15,
+                color: AppColors.warmBrown,
+              ),
+              SizedBox(width: 6),
+              Text(
+                'PROFIL GERAI',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.6,
+                  color: AppColors.warmBrown,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
           Text(
-            restaurant.description,
-            textAlign: TextAlign.justify,
+            restaurant.name,
             style: const TextStyle(
-              fontSize: 11.5,
-              color: AppColors.textDark,
-              height: 1.48,
+              fontSize: 16.5,
+              fontWeight: FontWeight.w800,
+              color: AppColors.primaryGreen,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            restaurant.description.isNotEmpty
+                ? restaurant.description
+                : '${restaurant.name} berlokasi di ${restaurant.address}.',
+            style: const TextStyle(
+              fontSize: 12.5,
+              color: AppColors.textMuted,
+              height: 1.5,
             ),
           ),
           const SizedBox(height: 14),
@@ -330,21 +490,25 @@ class _UserRestaurantDetailScreenState
             spacing: 8,
             runSpacing: 8,
             children: [
-              FoodViewFilterChip(
-                label: 'Jarak: ${restaurant.distanceTag}',
-                selected: true,
-                onTap: () {},
-              ),
-              FoodViewFilterChip(
-                label: 'Kisaran: ${restaurant.priceTag}',
-                selected: false,
-                onTap: () {},
-              ),
+              if (restaurant.category.isNotEmpty)
+                _InfoBadgeChip(
+                  icon: Icons.restaurant_menu_rounded,
+                  label: restaurant.category,
+                ),
+              if (restaurant.distanceTag.isNotEmpty)
+                _InfoBadgeChip(
+                  icon: Icons.near_me_rounded,
+                  label: 'Jarak: ${restaurant.distanceTag}',
+                ),
+              if (restaurant.priceTag.isNotEmpty)
+                _InfoBadgeChip(
+                  icon: Icons.payments_outlined,
+                  label: restaurant.priceTag,
+                ),
               if (restaurant.is24Hours)
-                FoodViewFilterChip(
+                const _InfoBadgeChip(
+                  icon: Icons.schedule_rounded,
                   label: 'Buka 24 Jam',
-                  selected: true,
-                  onTap: () {},
                 ),
             ],
           ),
@@ -357,120 +521,170 @@ class _UserRestaurantDetailScreenState
     FoodViewUiState state,
     RestaurantModel restaurant,
   ) {
-    // Advance Dart: Destructuring Record `RatingSummaryRecord`
-    final (:average, :totalCount, starCounts: _) = calculateRatingSummary(
-      restaurant.reviews.map((e) => e.rating),
-    );
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // Card Beri Penilaian & Ulasan
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: AppShadows.card,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Beri Penilaian & Ulasan',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.primaryGreen,
+                    ),
+                  ),
+                  Text(
+                    _starLabel(_selectedStars),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.warmBrown,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Pernah berkunjung ke sini? Bantu sesama penikmat kuliner dengan pengalaman jujur Anda.',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: AppColors.textMuted,
+                  height: 1.35,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                decoration: BoxDecoration(
+                  color: AppColors.softSurface,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: FoodViewInteractiveStars(
+                  selectedStars: _selectedStars,
+                  onStarSelected: (s) => setState(() => _selectedStars = s),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                height: 105,
+                decoration: BoxDecoration(
+                  color: AppColors.softSurface,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                child: TextField(
+                  controller: _reviewController,
+                  maxLines: 4,
+                  onChanged: (_) {
+                    if (_showReviewValidationError) {
+                      setState(() => _showReviewValidationError = false);
+                    } else {
+                      setState(() {});
+                    }
+                  },
+                  style: const TextStyle(fontSize: 12, color: AppColors.textDark),
+                  decoration: InputDecoration(
+                    hintText: _showReviewValidationError
+                        ? '*wajib diisi'
+                        : 'Bagikan pengalaman kuliner Anda di ${restaurant.name}...',
+                    hintStyle: TextStyle(
+                      fontSize: 11.5,
+                      color: _showReviewValidationError
+                          ? AppColors.errorRed
+                          : AppColors.textGray,
+                    ),
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    filled: false,
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              FoodViewPrimaryButton(
+                text: 'Kirim Ulasan',
+                leadingIcon: Icons.send_rounded,
+                height: 44,
+                onPressed: () => _submitReview(state, restaurant),
+              ),
+            ],
+          ),
+        ),
+
+        const SizedBox(height: 20),
+
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             const Text(
-              'Beri Penilaian',
+              'Ulasan Pelanggan',
               style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: AppColors.textDark,
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+                color: AppColors.primaryGreen,
               ),
             ),
             Text(
-              'Rata-rata ⭐ ${average.toStringAsFixed(1)} ($totalCount ulasan)',
+              '${restaurant.reviews.length} ulasan',
               style: const TextStyle(
-                fontSize: 10.5,
-                color: AppColors.textGray,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textMuted,
               ),
             ),
           ],
         ),
-        const SizedBox(height: 8),
-        FoodViewInteractiveStars(
-          selectedStars: _selectedStars,
-          onStarSelected: (s) => setState(() => _selectedStars = s),
-        ),
         const SizedBox(height: 12),
-        const Text(
-          'Beri Ulasan',
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-            color: AppColors.textDark,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Container(
-          height: 110,
-          decoration: BoxDecoration(
-            color: const Color(0xFFEBEBEB),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          child: TextField(
-            controller: _reviewController,
-            maxLines: 4,
-            onChanged: (_) {
-              if (_showReviewValidationError) {
-                setState(() => _showReviewValidationError = false);
-              } else {
-                setState(() {});
-              }
-            },
-            style: const TextStyle(fontSize: 12, color: AppColors.textDark),
-            decoration: InputDecoration(
-              hintText: _showReviewValidationError
-                  ? '*wajib diisi'
-                  : 'Ketikkan sesuatu...',
-              hintStyle: TextStyle(
-                fontSize: 11.5,
-                color: _showReviewValidationError
-                    ? AppColors.errorRed
-                    : AppColors.textGray,
-              ),
-              border: InputBorder.none,
-              enabledBorder: InputBorder.none,
-              focusedBorder: InputBorder.none,
-              filled: false,
-              contentPadding: EdgeInsets.zero,
+        if (restaurant.reviews.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(18),
+              boxShadow: AppShadows.card,
             ),
-          ),
-        ),
-        const SizedBox(height: 10),
-        FoodViewPrimaryButton(
-          text: 'Kirim',
-          enabled: true,
-          height: 38,
-          onPressed: () => _submitReview(state, restaurant),
-        ),
-        const SizedBox(height: 18),
-        Text(
-          '${restaurant.reviews.length} Komentar',
-          style: const TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-            color: AppColors.textDark,
-          ),
-        ),
-        const SizedBox(height: 12),
-        for (final rev in restaurant.reviews)
-          FoodViewReviewCommentTile(
-            userName: rev.userName,
-            comment: rev.comment,
-            avatarAsset: rev.avatarAsset,
-            rating: rev.rating,
-          ),
+            child: const Text(
+              'Belum ada ulasan. Jadilah yang pertama memberi ulasan!',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12, color: AppColors.textGray),
+            ),
+          )
+        else
+          for (final rev in restaurant.reviews)
+            FoodViewReviewCommentTile(
+              userName: rev.userName,
+              comment: rev.comment,
+              avatarAsset: rev.avatarAsset,
+              rating: rev.rating,
+            ),
       ],
     );
   }
 }
 
-class _PillTabButton extends StatelessWidget {
+class _SegmentedTabButton extends StatelessWidget {
   final String label;
   final bool selected;
   final VoidCallback onTap;
 
-  const _PillTabButton({
+  const _SegmentedTabButton({
     required this.label,
     required this.selected,
     required this.onTap,
@@ -480,20 +694,61 @@ class _PillTabButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      behavior: HitTestBehavior.opaque,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 6),
         decoration: BoxDecoration(
-          color: selected ? AppColors.lightGreenPill : Colors.transparent,
-          borderRadius: BorderRadius.circular(8),
+          color: selected ? AppColors.primaryGreen : Colors.transparent,
+          borderRadius: BorderRadius.circular(24),
         ),
         child: Text(
           label,
+          textAlign: TextAlign.center,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(
             fontSize: 11.5,
-            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-            color: AppColors.textDark,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+            color: selected ? Colors.white : AppColors.textMuted,
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _InfoBadgeChip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+
+  const _InfoBadgeChip({
+    required this.icon,
+    required this.label,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+      decoration: BoxDecoration(
+        color: AppColors.softSurface,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13.5, color: AppColors.primaryGreen),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: AppColors.primaryGreen,
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -138,7 +138,7 @@ class _UserSearchScreenState extends State<UserSearchScreen> {
             : 'Filter: Semua Restoran & Kuliner');
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.canvasBg,
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

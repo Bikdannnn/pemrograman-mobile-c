@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 
-/// Komponen Search Bar sesuai `Components.svg`:
-/// Kotak putih ber-outline oranye tipis dengan ikon kaca pembesar di kiri,
-/// teks "Cari restoran...", dan ikon filter sliders (`Icons.tune_rounded`) oranye di kanan.
+/// Komponen Search Bar Modern berbentuk Pill Putih dengan tombol filter membulat.
 class FoodViewSearchBar extends StatelessWidget {
   final TextEditingController? controller;
   final String hintText;
@@ -13,49 +11,41 @@ class FoodViewSearchBar extends StatelessWidget {
   final VoidCallback? onFilterTap;
   final bool readOnly;
   final bool showFilterIcon;
+  final bool hasActiveFilter;
   final bool autofocus;
 
   const FoodViewSearchBar({
     super.key,
     this.controller,
-    this.hintText = 'Cari restoran...',
+    this.hintText = 'Cari restoran atau menu...',
     this.onChanged,
     this.onSubmitted,
     this.onTap,
     this.onFilterTap,
     this.readOnly = false,
     this.showFilterIcon = true,
+    this.hasActiveFilter = false,
     this.autofocus = false,
   });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 40,
+      height: 46,
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: AppColors.primaryOrange.withAlpha(180),
-          width: 0.8,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withAlpha(12),
-            blurRadius: 4,
-            offset: const Offset(0, 2),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(28),
+        boxShadow: AppShadows.subtle,
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+      padding: const EdgeInsets.fromLTRB(14, 4, 6, 4),
       child: Row(
         children: [
           const Icon(
             Icons.search_rounded,
-            size: 18,
+            size: 19,
             color: AppColors.textGray,
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 9),
           Expanded(
             child: TextField(
               controller: controller,
@@ -84,15 +74,37 @@ class FoodViewSearchBar extends StatelessWidget {
             ),
           ),
           if (showFilterIcon)
-            InkWell(
+            GestureDetector(
               onTap: onFilterTap,
-              borderRadius: BorderRadius.circular(6),
-              child: const Padding(
-                padding: EdgeInsets.all(4.0),
-                child: Icon(
-                  Icons.tune_rounded,
-                  size: 19,
-                  color: AppColors.primaryOrange,
+              child: Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: AppColors.softSurface,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    const Icon(
+                      Icons.tune_rounded,
+                      size: 18,
+                      color: AppColors.primaryGreen,
+                    ),
+                    if (hasActiveFilter)
+                      Positioned(
+                        top: 6,
+                        right: 6,
+                        child: Container(
+                          width: 6,
+                          height: 6,
+                          decoration: const BoxDecoration(
+                            color: AppColors.primaryOrange,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ),

@@ -1,11 +1,284 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
+import 'foodview_buttons.dart';
 import 'foodview_network_image.dart';
 import 'foodview_star_rating.dart';
 
-/// Kartu Restoran Horizontal sesuai `Components.svg` & `USER.svg` (Rekomendasi & Pencarian):
-/// Menampilkan foto persegi di kiri, judul restoran, kategori, alamat dengan ikon pin,
-/// serta baris bintang 5 + jumlah periview (`• 👤 3rb`).
+/// Kartu Restoran Vertikal Modern sesuai desain Beranda baru:
+/// Foto besar di atas dengan badge jarak (putih), badge jam buka (hijau tua),
+/// tombol Favorit bulat di kanan atas, lalu kategori + pill rating peach,
+/// nama restoran bold, alamat, dan footer estimasi harga (jika tersedia).
+class FoodViewModernRestaurantCard extends StatelessWidget {
+  final String name;
+  final String category;
+  final String address;
+  final String imageAsset;
+  final String distanceText;
+  final String hoursText;
+  final String priceText;
+  final double rating;
+  final int reviewCount;
+  final bool isFavorite;
+  final VoidCallback? onTap;
+  final VoidCallback? onFavoriteTap;
+
+  const FoodViewModernRestaurantCard({
+    super.key,
+    required this.name,
+    required this.category,
+    required this.address,
+    required this.imageAsset,
+    this.distanceText = '',
+    this.hoursText = '',
+    this.priceText = '',
+    this.rating = 0,
+    this.reviewCount = 0,
+    this.isFavorite = false,
+    this.onTap,
+    this.onFavoriteTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 16),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: AppShadows.card,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Area Foto + Overlay Badges
+            Stack(
+              children: [
+                FoodViewUniversalImage(
+                  imagePath: imageAsset,
+                  width: double.infinity,
+                  height: 156,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                Positioned(
+                  top: 10,
+                  left: 10,
+                  right: 54,
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      if (distanceText.isNotEmpty)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(14),
+                            boxShadow: AppShadows.subtle,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.near_me_rounded,
+                                size: 11,
+                                color: AppColors.primaryGreen,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                distanceText,
+                                style: const TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.primaryGreen,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      if (hoursText.isNotEmpty)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.primaryGreen,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Text(
+                            hoursText,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                if (onFavoriteTap != null)
+                  Positioned(
+                    top: 8,
+                    right: 8,
+                    child: FoodViewFavoriteButton(
+                      isFavorite: isFavorite,
+                      onTap: onFavoriteTap!,
+                      size: 34,
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+
+            // Kategori & Rating Pill
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    category.isNotEmpty ? category : 'Restoran',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                ),
+                if (rating > 0) ...[
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.softPeach,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.star_rounded,
+                          size: 13,
+                          color: AppColors.starYellow,
+                        ),
+                        const SizedBox(width: 3),
+                        Text(
+                          rating.toStringAsFixed(1),
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textDark,
+                          ),
+                        ),
+                        if (reviewCount > 0) ...[
+                          const SizedBox(width: 3),
+                          Text(
+                            '($reviewCount)',
+                            style: const TextStyle(
+                              fontSize: 10,
+                              color: AppColors.textGray,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 4),
+
+            // Nama Restoran
+            Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 15.5,
+                fontWeight: FontWeight.w800,
+                color: AppColors.textDark,
+              ),
+            ),
+            const SizedBox(height: 5),
+
+            // Alamat
+            if (address.isNotEmpty)
+              Row(
+                children: [
+                  const Icon(
+                    Icons.location_on_outlined,
+                    size: 13.5,
+                    color: AppColors.textGray,
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      address,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+
+            // Footer Harga (tampil hanya jika data harga ada)
+            if (priceText.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 7,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.softSurface,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Estimasi Harga',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        color: AppColors.textGray,
+                      ),
+                    ),
+                    Text(
+                      priceText,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.primaryGreen,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Kartu Restoran Horizontal Modern (digunakan pada Pencarian & hasil list ringkas).
 class FoodViewRestaurantCard extends StatelessWidget {
   final String name;
   final String category;

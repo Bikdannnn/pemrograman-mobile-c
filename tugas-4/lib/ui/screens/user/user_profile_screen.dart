@@ -27,71 +27,125 @@ class UserProfileScreen extends StatelessWidget {
     if (!state.isUserLoggedIn) {
       return Column(
         children: [
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 16),
-            child: Center(
-              child: Text(
-                'Profile',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textDark,
+          // Top Brand Bar
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
+            child: Row(
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: AppColors.softSage,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(
+                    Icons.restaurant_menu_rounded,
+                    size: 19,
+                    color: AppColors.primaryGreen,
+                  ),
                 ),
-              ),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'FoodView',
+                        style: TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.primaryGreen,
+                          height: 1.1,
+                        ),
+                      ),
+                      Text(
+                        'Profil',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
           const Spacer(),
-          const Icon(
-            Icons.person_rounded,
-            size: 74,
-            color: Color(0xFFD9D9D9),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Masuk ke Akun Anda',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: AppColors.textDark,
-            ),
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            width: 125,
-            height: 36,
-            child: ElevatedButton(
-              onPressed: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const UserAuthScreen()),
-                );
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primaryOrange,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 22),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(24, 34, 24, 28),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(24),
+                boxShadow: AppShadows.card,
               ),
-              child: const Text(
-                'Masuk',
-                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          TextButton(
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const OwnerAuthScreen()),
-              );
-            },
-            child: const Text(
-              'Masuk sebagai Pemilik Usaha',
-              style: TextStyle(
-                fontSize: 11.5,
-                color: AppColors.primaryOrange,
-                decoration: TextDecoration.underline,
-                decorationColor: AppColors.primaryOrange,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 82,
+                    height: 82,
+                    decoration: BoxDecoration(
+                      color: AppColors.softSage,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white, width: 4),
+                      boxShadow: AppShadows.subtle,
+                    ),
+                    child: const Icon(
+                      Icons.person_rounded,
+                      size: 40,
+                      color: AppColors.primaryGreen,
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  const Text(
+                    'Masuk ke Akun Anda',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.textDark,
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  SizedBox(
+                    width: 210,
+                    child: FoodViewPrimaryButton(
+                      text: 'Masuk',
+                      height: 44,
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => const UserAuthScreen(),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextButton(
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const OwnerAuthScreen(),
+                        ),
+                      );
+                    },
+                    child: const Text(
+                      'Masuk sebagai Pemilik Usaha',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.warmBrown,
+                        decoration: TextDecoration.underline,
+                        decorationColor: AppColors.warmBrown,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -100,78 +154,232 @@ class UserProfileScreen extends StatelessWidget {
       );
     }
 
+    final favCount = state.menus.where((m) => m.isFavorite).length +
+        state.restaurants.where((r) => r.isFavorite).length;
+
     return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 20),
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 96),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            state.userDisplayName,
-            style: const TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              color: AppColors.textDark,
-            ),
-          ),
-          const SizedBox(height: 18),
-          const CircleAvatar(
-            radius: 46,
-            backgroundColor: Color(0xFFE1EEDD),
-            child: Icon(
-              Icons.person_rounded,
-              size: 52,
-              color: AppColors.primaryGreen,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                state.userHandle,
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textDark,
+          // Header Profil Pengguna
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 6),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      Icons.circle,
+                      size: 9,
+                      color: AppColors.primaryGreen,
+                    ),
+                    SizedBox(width: 6),
+                    Text(
+                      'FOODVIEW ID',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.6,
+                        color: AppColors.primaryGreen,
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(width: 4),
-              const Icon(
-                Icons.edit_rounded,
-                size: 13,
-                color: AppColors.primaryGreen,
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Telah Mereview Sebanyak ${state.userReviewCount} Rumah Makan',
-            style: const TextStyle(
-              fontSize: 10.5,
-              color: AppColors.textGray,
+                Text(
+                  'Profil Pengguna',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.primaryGreen,
+                  ),
+                ),
+                SizedBox(width: 64),
+              ],
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 14),
+
+          // Kartu Profil Utama
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
             decoration: BoxDecoration(
-              color: AppColors.lightGreenPill,
-              borderRadius: BorderRadius.circular(12),
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(24),
+              boxShadow: AppShadows.card,
             ),
+            child: Column(
+              children: [
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Container(
+                      width: 88,
+                      height: 88,
+                      decoration: BoxDecoration(
+                        color: AppColors.softSage,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: AppColors.primaryGreen.withAlpha(45),
+                          width: 3,
+                        ),
+                      ),
+                      child: const Icon(
+                        Icons.person_rounded,
+                        size: 46,
+                        color: AppColors.primaryGreen,
+                      ),
+                    ),
+                    Positioned(
+                      right: 0,
+                      bottom: 0,
+                      child: Container(
+                        width: 26,
+                        height: 26,
+                        decoration: BoxDecoration(
+                          color: AppColors.primaryGreen,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 2.5),
+                        ),
+                        child: const Icon(
+                          Icons.verified_rounded,
+                          size: 13,
+                          color: AppColors.primaryOrange,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  state.userDisplayName,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textDark,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      state.userHandle,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                    const Icon(
+                      Icons.edit_rounded,
+                      size: 13.5,
+                      color: AppColors.textGray,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+
+                // Banner Stat Review (Krem Hangat)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 11,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.splashCream,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppColors.creamBorder),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Container(
+                        width: 26,
+                        height: 26,
+                        decoration: const BoxDecoration(
+                          color: AppColors.primaryGreen,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.star_rounded,
+                          size: 15,
+                          color: AppColors.primaryOrange,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Flexible(
+                        child: Text(
+                          'Telah Mereview Sebanyak ${state.userReviewCount} Rumah Makan',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.primaryGreen,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+
+                // Pill Role + Email + Auth Source
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.softSage,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Text(
+                    '• ${state.currentUserRole.displayLabel}'
+                    '${state.userEmail.isNotEmpty ? ' • ${state.userEmail}' : ''}'
+                    ' • ${state.isFirebaseConnected ? 'Firebase Auth' : 'Local Auth'}',
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.primaryGreen,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 22),
+          const Padding(
+            padding: EdgeInsets.only(left: 4, bottom: 10),
             child: Text(
-              '${state.currentUserRole.displayLabel}'
-              '${state.userEmail.isNotEmpty ? ' • ${state.userEmail}' : ''}'
-              ' • ${state.isFirebaseConnected ? 'Firebase Auth' : 'Local Auth'}',
-              style: const TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w600,
-                color: AppColors.primaryGreen,
+              'MENU UTAMA',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.7,
+                color: AppColors.textMuted,
               ),
             ),
           ),
-          const SizedBox(height: 30),
           _ProfileMenuRow(
             icon: Icons.favorite_rounded,
+            iconBg: AppColors.softSage,
+            iconColor: AppColors.primaryGreen,
             label: 'Favoritku',
+            subtitle: 'Daftar menu & restoran yang telah disimpan',
+            badgeText: favCount > 0 ? '$favCount Item' : null,
+            badgeBg: AppColors.lightGreenPill,
+            badgeColor: AppColors.primaryGreen,
             onTap: () {
               Navigator.of(context).push(
                 MaterialPageRoute(builder: (_) => const UserFavoritkuScreen()),
@@ -180,7 +388,15 @@ class UserProfileScreen extends StatelessWidget {
           ),
           _ProfileMenuRow(
             icon: Icons.history_rounded,
+            iconBg: AppColors.softPeach,
+            iconColor: AppColors.darkOrange,
             label: 'Riwayat Review',
+            subtitle: 'Semua ulasan kuliner yang pernah Anda kirim',
+            badgeText: state.userReviewCount > 0
+                ? '${state.userReviewCount} Ulasan'
+                : null,
+            badgeBg: AppColors.softPeach,
+            badgeColor: AppColors.warmBrown,
             onTap: () {
               Navigator.of(context).push(
                 MaterialPageRoute(
@@ -191,7 +407,10 @@ class UserProfileScreen extends StatelessWidget {
           ),
           _ProfileMenuRow(
             icon: Icons.settings_outlined,
+            iconBg: AppColors.softSurface,
+            iconColor: AppColors.textDark,
             label: 'Pengaturan',
+            subtitle: 'Privasi, notifikasi, bahasa & akun',
             onTap: () {
               Navigator.of(context).push(
                 MaterialPageRoute(
@@ -208,42 +427,114 @@ class UserProfileScreen extends StatelessWidget {
 
 class _ProfileMenuRow extends StatelessWidget {
   final IconData icon;
+  final Color iconBg;
+  final Color iconColor;
   final String label;
+  final String subtitle;
+  final String? badgeText;
+  final Color? badgeBg;
+  final Color? badgeColor;
   final VoidCallback onTap;
 
   const _ProfileMenuRow({
     required this.icon,
+    required this.iconBg,
+    required this.iconColor,
     required this.label,
+    required this.subtitle,
+    this.badgeText,
+    this.badgeBg,
+    this.badgeColor,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        child: Row(
-          children: [
-            Icon(icon, size: 20, color: AppColors.primaryGreen),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.textDark,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(18),
+          child: Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              boxShadow: AppShadows.card,
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: iconBg,
+                    borderRadius: BorderRadius.circular(13),
+                  ),
+                  child: Icon(icon, size: 21, color: iconColor),
                 ),
-              ),
+                const SizedBox(width: 13),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Text(
+                            label,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textDark,
+                            ),
+                          ),
+                          if (badgeText != null) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2.5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: badgeBg ?? AppColors.softSage,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                badgeText!,
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: badgeColor ?? AppColors.primaryGreen,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AppColors.textGray,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  size: 20,
+                  color: AppColors.textGray,
+                ),
+              ],
             ),
-            const Icon(
-              Icons.chevron_right_rounded,
-              size: 20,
-              color: AppColors.textDark,
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -768,7 +1059,7 @@ class UserRiwayatDetailScreen extends StatelessWidget {
   }
 }
 
-/// Layar `Pengaturan` bersama untuk Role USER maupun PEMILIK RESTORAN sesuai `USER.svg` & `PEMILIK RESTORAN.svg`.
+/// Layar `Pengaturan` Modern untuk Role USER maupun PEMILIK RESTORAN.
 class FoodViewSettingsScreen extends StatelessWidget {
   final bool isOwner;
 
@@ -780,113 +1071,437 @@ class FoodViewSettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<FoodViewUiState>();
+    final displayTitle = isOwner
+        ? (state.ownerRestaurantName.isEmpty
+            ? 'Restoran Anda'
+            : state.ownerRestaurantName)
+        : state.userDisplayName;
+    final displayEmail = isOwner ? state.ownerEmail : state.userEmail;
 
     return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(
-        backgroundColor: AppColors.primaryGreen,
-        title: const Text(
-          'Pengaturan',
-          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-        ),
-        centerTitle: true,
-      ),
-      body: ListView(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-        children: [
-          _SettingTile(
-            icon: Icons.lock_rounded,
-            label: 'Privasi Akun',
-            onTap: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => isOwner
-                      ? const OwnerAuthScreen()
-                      : const UserAuthScreen(),
-                ),
-              );
-            },
-          ),
-          _SettingTile(
-            icon: Icons.language_rounded,
-            label: 'Bahasa',
-            onTap: () {
-              FoodViewDialogs.showStatusPopup(
-                context,
-                message: 'Bahasa Indonesia (Aktif)',
-              );
-            },
-          ),
-          _SettingTile(
-            icon: Icons.palette_outlined,
-            label: 'Tema Tampilan',
-            onTap: () {
-              FoodViewDialogs.showStatusPopup(
-                context,
-                message: 'Tema FoodView Hijau & Oranye Aktif',
-              );
-            },
-          ),
-          _SettingTile(
-            icon: Icons.notifications_active_outlined,
-            label: 'Tes Push Notification',
-            onTap: () {
-              final names =
-                  state.restaurants.take(2).map((r) => r.name).join(' & ');
-              final title = isOwner
-                  ? 'Komentar Baru untuk ${state.ownerRestaurantName.isEmpty ? 'Restoran Anda' : state.ownerRestaurantName}'
-                  : 'FoodView Promo & Update';
-              final body = isOwner
-                  ? 'Pelanggan Demo (5★): "Makanannya enak sekali!"'
-                  : (names.isEmpty
-                      ? 'Ada update menu terbaru hari ini.'
-                      : '$names punya menu spesial hari ini!');
+      backgroundColor: AppColors.canvasBg,
+      body: SafeArea(
+        child: Column(
+          children: [
+            // Clean Header Bar
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 18, 10),
+              child: Row(
+                children: [
+                  IconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(
+                      Icons.arrow_back_rounded,
+                      color: AppColors.textDark,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          isOwner ? 'MODE MITRA' : 'PENGATURAN AKUN',
+                          style: const TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.7,
+                            color: AppColors.warmBrown,
+                          ),
+                        ),
+                        Text(
+                          isOwner ? 'FoodView Mitra' : 'Pengaturan',
+                          style: const TextStyle(
+                            fontSize: 16.5,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textDark,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: const BoxDecoration(
+                      color: AppColors.primaryGreen,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      isOwner
+                          ? Icons.storefront_rounded
+                          : Icons.person_outline_rounded,
+                      size: 18,
+                      color: Colors.white,
+                    ),
+                  ),
+                ],
+              ),
+            ),
 
-              FirebaseHybridService.instance.triggerPushNotification(
-                title: title,
-                body: body,
-                targetScreen: isOwner ? 'owner_notifications' : null,
-                restaurantId: isOwner ? state.activeOwnerRestaurantId : null,
-              );
-              LocalNotificationService.instance.showOwnerReviewNotification(
-                id: DateTime.now().millisecondsSinceEpoch ~/ 1000,
-                title: title,
-                body: body,
-                payload: isOwner ? 'owner_notifications' : null,
-              );
-            },
-          ),
-          _SettingTile(
-            icon: Icons.swap_horiz_rounded,
-            label: isOwner ? 'Masuk sebagai Pengguna' : 'Masuk sebagai Pemilik Usaha',
-            onTap: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) =>
-                      isOwner ? const UserAuthScreen() : const OwnerAuthScreen(),
-                ),
-              );
-            },
-          ),
-          _SettingTile(
-            icon: Icons.logout_rounded,
-            label: 'Keluar',
-            onTap: () async {
-              final confirmed =
-                  await FoodViewDialogs.showLogoutConfirmDialog(context);
-              if (confirmed && context.mounted) {
-                if (isOwner) {
-                  await state.logoutOwner();
-                } else {
-                  await state.logoutUser();
-                }
-                if (context.mounted) {
-                  Navigator.of(context).popUntil((route) => route.isFirst);
-                }
-              }
-            },
-          ),
-        ],
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
+                children: [
+                  // Kartu Ringkasan Akun Aktif
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: AppShadows.card,
+                    ),
+                    child: Row(
+                      children: [
+                        Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            Container(
+                              width: 52,
+                              height: 52,
+                              decoration: const BoxDecoration(
+                                color: AppColors.softSage,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                isOwner
+                                    ? Icons.storefront_rounded
+                                    : Icons.person_rounded,
+                                size: 26,
+                                color: AppColors.primaryGreen,
+                              ),
+                            ),
+                            Positioned(
+                              right: -2,
+                              bottom: -2,
+                              child: Container(
+                                width: 18,
+                                height: 18,
+                                decoration: BoxDecoration(
+                                  color: AppColors.primaryGreen,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: Colors.white,
+                                    width: 2,
+                                  ),
+                                ),
+                                child: const Icon(
+                                  Icons.check_rounded,
+                                  size: 10,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      displayTitle,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w800,
+                                        color: AppColors.textDark,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 2.5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.lightGreenPill,
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Text(
+                                      isOwner ? 'Mitra' : 'Pengguna',
+                                      style: const TextStyle(
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.primaryGreen,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (displayEmail.isNotEmpty) ...[
+                                const SizedBox(height: 3),
+                                Text(
+                                  displayEmail,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    color: AppColors.textMuted,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.splashCream,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: AppColors.creamBorder),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.verified_rounded,
+                                size: 12,
+                                color: AppColors.warmBrown,
+                              ),
+                              SizedBox(width: 4),
+                              Text(
+                                'Aktif',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.warmBrown,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 20),
+                  const Padding(
+                    padding: EdgeInsets.only(left: 4, bottom: 10),
+                    child: Text(
+                      'PREFERENSI APLIKASI',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.7,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ),
+
+                  _SettingTile(
+                    icon: Icons.lock_rounded,
+                    label: 'Privasi Akun',
+                    subtitle: 'Kelola keamanan & autentikasi akun Anda',
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => isOwner
+                              ? const OwnerAuthScreen()
+                              : const UserAuthScreen(),
+                        ),
+                      );
+                    },
+                  ),
+                  _SettingTile(
+                    icon: Icons.language_rounded,
+                    label: 'Bahasa',
+                    subtitle: 'Bahasa pilihan antarmuka',
+                    trailingPill: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.softPeach,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Text(
+                        'Bahasa Indonesia',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.warmBrown,
+                        ),
+                      ),
+                    ),
+                    onTap: () {
+                      FoodViewDialogs.showStatusPopup(
+                        context,
+                        message: 'Bahasa Indonesia (Aktif)',
+                      );
+                    },
+                  ),
+                  _SettingTile(
+                    icon: Icons.palette_outlined,
+                    label: 'Tema Tampilan',
+                    subtitle: 'Palet visual FoodView Hijau & Oranye',
+                    onTap: () {
+                      FoodViewDialogs.showStatusPopup(
+                        context,
+                        message: 'Tema FoodView Hijau & Oranye Aktif',
+                      );
+                    },
+                  ),
+
+                  const SizedBox(height: 16),
+                  const Padding(
+                    padding: EdgeInsets.only(left: 4, bottom: 10),
+                    child: Text(
+                      'PERANGKAT & NAVIGASI AKUN',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.7,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ),
+
+                  _SettingTile(
+                    icon: Icons.notifications_active_outlined,
+                    label: 'Tes Push Notification',
+                    subtitle: 'Simulasi notifikasi ulasan & update',
+                    showChevron: false,
+                    trailingPill: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 11,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryGreen,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.send_rounded,
+                            size: 11,
+                            color: Colors.white,
+                          ),
+                          SizedBox(width: 5),
+                          Text(
+                            'Kirim Uji',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    onTap: () {
+                      final names = state.restaurants
+                          .take(2)
+                          .map((r) => r.name)
+                          .join(' & ');
+                      final title = isOwner
+                          ? 'Komentar Baru untuk ${state.ownerRestaurantName.isEmpty ? 'Restoran Anda' : state.ownerRestaurantName}'
+                          : 'FoodView Promo & Update';
+                      final body = isOwner
+                          ? 'Pelanggan Demo (5★): "Makanannya enak sekali!"'
+                          : (names.isEmpty
+                              ? 'Ada update menu terbaru hari ini.'
+                              : '$names punya menu spesial hari ini!');
+
+                      FirebaseHybridService.instance.triggerPushNotification(
+                        title: title,
+                        body: body,
+                        targetScreen: isOwner ? 'owner_notifications' : null,
+                        restaurantId:
+                            isOwner ? state.activeOwnerRestaurantId : null,
+                      );
+                      LocalNotificationService.instance
+                          .showOwnerReviewNotification(
+                        id: DateTime.now().millisecondsSinceEpoch ~/ 1000,
+                        title: title,
+                        body: body,
+                        payload: isOwner ? 'owner_notifications' : null,
+                      );
+                    },
+                  ),
+                  _SettingTile(
+                    icon: Icons.swap_horiz_rounded,
+                    iconBg: AppColors.softPeach,
+                    iconColor: AppColors.warmBrown,
+                    label: isOwner
+                        ? 'Masuk sebagai Pengguna'
+                        : 'Masuk sebagai Pemilik Usaha',
+                    subtitle: isOwner
+                        ? 'Beralih ke antarmuka Penjelajah Kuliner'
+                        : 'Beralih ke dashboard Mitra Restoran',
+                    trailingPill: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 3.5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.softPeach,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Text(
+                        'Cepat',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.warmBrown,
+                        ),
+                      ),
+                    ),
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => isOwner
+                              ? const UserAuthScreen()
+                              : const OwnerAuthScreen(),
+                        ),
+                      );
+                    },
+                  ),
+                  _SettingTile(
+                    icon: Icons.logout_rounded,
+                    iconBg: AppColors.softRed,
+                    iconColor: AppColors.errorRed,
+                    titleColor: AppColors.errorRed,
+                    chevronColor: AppColors.errorRed,
+                    label: isOwner ? 'Keluar Akun Mitra' : 'Keluar Akun',
+                    subtitle: isOwner
+                        ? 'Selesaikan sesi pengelolaan restoran'
+                        : 'Keluar dari sesi akun Anda saat ini',
+                    onTap: () async {
+                      final confirmed =
+                          await FoodViewDialogs.showLogoutConfirmDialog(
+                        context,
+                      );
+                      if (confirmed && context.mounted) {
+                        if (isOwner) {
+                          await state.logoutOwner();
+                        } else {
+                          await state.logoutUser();
+                        }
+                        if (context.mounted) {
+                          Navigator.of(context)
+                              .popUntil((route) => route.isFirst);
+                        }
+                      }
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -894,42 +1509,97 @@ class FoodViewSettingsScreen extends StatelessWidget {
 
 class _SettingTile extends StatelessWidget {
   final IconData icon;
+  final Color iconBg;
+  final Color iconColor;
+  final Color titleColor;
+  final Color chevronColor;
   final String label;
+  final String subtitle;
+  final Widget? trailingPill;
+  final bool showChevron;
   final VoidCallback onTap;
 
   const _SettingTile({
     required this.icon,
+    this.iconBg = AppColors.softSurface,
+    this.iconColor = AppColors.primaryGreen,
+    this.titleColor = AppColors.textDark,
+    this.chevronColor = AppColors.textGray,
     required this.label,
+    required this.subtitle,
+    this.trailingPill,
+    this.showChevron = true,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        child: Row(
-          children: [
-            Icon(icon, size: 20, color: AppColors.primaryGreen),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.textDark,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(18),
+          child: Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              boxShadow: AppShadows.card,
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: iconBg,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(icon, size: 20, color: iconColor),
                 ),
-              ),
+                const SizedBox(width: 13),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: titleColor,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AppColors.textGray,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (trailingPill != null) ...[
+                  const SizedBox(width: 8),
+                  trailingPill!,
+                ],
+                if (showChevron) ...[
+                  const SizedBox(width: 6),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 19,
+                    color: chevronColor,
+                  ),
+                ],
+              ],
             ),
-            const Icon(
-              Icons.chevron_right_rounded,
-              size: 20,
-              color: AppColors.textDark,
-            ),
-          ],
+          ),
         ),
       ),
     );

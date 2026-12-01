@@ -35,42 +35,48 @@ class FoodViewReviewCommentTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: Row(
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: AppShadows.card,
+      ),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          CircleAvatar(
-            radius: 20,
-            backgroundImage: _resolveAvatarProvider(avatarAsset),
-            child: _avatarChild(avatarAsset),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
+          Row(
+            children: [
+              CircleAvatar(
+                radius: 19,
+                backgroundColor: AppColors.softSage,
+                backgroundImage: _resolveAvatarProvider(avatarAsset),
+                child: _avatarChild(avatarAsset),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
                   userName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 11,
-                    color: AppColors.textGray,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  comment,
-                  style: const TextStyle(
-                    fontSize: 11.5,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
                     color: AppColors.textDark,
-                    height: 1.3,
                   ),
                 ),
-                if (rating > 0) ...[
-                  const SizedBox(height: 4),
-                  FoodViewStarRow(rating: rating, size: 13),
-                ],
-              ],
+              ),
+              if (rating > 0) FoodViewStarRow(rating: rating, size: 13.5),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            comment,
+            style: const TextStyle(
+              fontSize: 12,
+              color: AppColors.textMuted,
+              height: 1.45,
             ),
           ),
         ],

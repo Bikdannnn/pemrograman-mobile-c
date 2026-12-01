@@ -25,7 +25,9 @@ class FoodViewUniversalImage extends StatelessWidget {
 
     Widget imageWidget;
 
-    if (isNetwork) {
+    if (cleanPath.isEmpty) {
+      imageWidget = _buildPlaceholder();
+    } else if (isNetwork) {
       imageWidget = Image.network(
         cleanPath,
         width: width,
@@ -36,7 +38,7 @@ class FoodViewUniversalImage extends StatelessWidget {
           return Container(
             width: width,
             height: height,
-            color: const Color(0xFFF1F1F1),
+            color: AppColors.softSurface,
             child: const Center(
               child: SizedBox(
                 width: 18,
@@ -75,12 +77,12 @@ class FoodViewUniversalImage extends StatelessWidget {
     return Container(
       width: width,
       height: height,
-      color: const Color(0xFFEEEEEE),
-      child: const Center(
+      color: AppColors.softSage,
+      child: Center(
         child: Icon(
           Icons.restaurant_rounded,
-          color: Colors.black26,
-          size: 24,
+          color: AppColors.primaryGreen.withAlpha(85),
+          size: 30,
         ),
       ),
     );
