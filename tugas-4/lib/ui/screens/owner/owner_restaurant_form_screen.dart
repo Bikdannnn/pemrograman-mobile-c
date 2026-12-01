@@ -202,236 +202,433 @@ class _OwnerRestaurantFormScreenState extends State<OwnerRestaurantFormScreen> {
 
     if (!state.hasPermission(AppPermission.accessOwnerDashboard)) {
       return Scaffold(
-        backgroundColor: Colors.white,
-        appBar: AppBar(
-          backgroundColor: AppColors.primaryGreen,
-          title: const Text(
-            'Entri Restoran',
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-          ),
-          centerTitle: true,
-        ),
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text(
-              AuthorizationPolicy.deniedMessage(
-                AppPermission.accessOwnerDashboard,
+        backgroundColor: AppColors.canvasBg,
+        body: SafeArea(
+          child: Column(
+            children: [
+              _buildMitraHeader(context, title: 'FoodView Mitra'),
+              Expanded(
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      AuthorizationPolicy.deniedMessage(
+                        AppPermission.accessOwnerDashboard,
+                      ),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: AppColors.textGray,
+                      ),
+                    ),
+                  ),
+                ),
               ),
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 12.5, color: AppColors.textGray),
-            ),
+            ],
           ),
         ),
       );
     }
 
     return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(
-        backgroundColor: AppColors.primaryGreen,
-        title: const Text(
-          'Entri Restoran',
-          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-        ),
-        centerTitle: true,
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-        children: [
-          const Text(
-            'Impor dari API',
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w700,
-              color: AppColors.textDark,
-            ),
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _searchController,
-            textInputAction: TextInputAction.search,
-            onSubmitted: (_) => _search(),
-            onChanged: (_) => setState(() {}),
-            decoration: _inputDecoration(
-              'Cari restoran (mis. Warung Nasi Gowa)',
-            ),
-          ),
-          const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              onPressed: _isSearching ? null : _search,
-              icon: _isSearching
-                  ? const SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.search_rounded, size: 18),
-              label: const Text('Cari dari API'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primaryOrange,
-                foregroundColor: Colors.white,
-              ),
-            ),
-          ),
-          if (_searchError != null) ...[
-            const SizedBox(height: 8),
-            Text(
-              _searchError!,
-              style: const TextStyle(
-                fontSize: 10.5,
-                color: AppColors.textGray,
+      backgroundColor: AppColors.canvasBg,
+      body: SafeArea(
+        child: Column(
+          children: [
+            _buildMitraHeader(context, title: 'FoodView Mitra'),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(18, 10, 18, 28),
+                children: [
+                  // Section Impor dari API
+                  const Padding(
+                    padding: EdgeInsets.only(left: 2, bottom: 10),
+                    child: Text(
+                      'Impor dari API',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textDark,
+                      ),
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: AppShadows.card,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        TextField(
+                          controller: _searchController,
+                          textInputAction: TextInputAction.search,
+                          onSubmitted: (_) => _search(),
+                          onChanged: (_) => setState(() {}),
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: AppColors.textDark,
+                          ),
+                          decoration: _inputDecoration(
+                            'Cari restoran (mis. Warung Nasi Gowa)',
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 44,
+                          child: ElevatedButton.icon(
+                            onPressed: _isSearching ? null : _search,
+                            icon: _isSearching
+                                ? const SizedBox(
+                                    width: 15,
+                                    height: 15,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Icon(Icons.search_rounded, size: 18),
+                            label: const Text(
+                              'Cari dari API',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.primaryGreen,
+                              foregroundColor: Colors.white,
+                              disabledBackgroundColor:
+                                  AppColors.primaryGreen.withAlpha(140),
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(24),
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (_searchError != null) ...[
+                          const SizedBox(height: 10),
+                          Text(
+                            _searchError!,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                        ],
+                        if (_results.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          const Divider(height: 1, color: Color(0xFFECEEE9)),
+                          for (final place in _results)
+                            ListTile(
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 2,
+                                vertical: 2,
+                              ),
+                              leading: Container(
+                                width: 36,
+                                height: 36,
+                                decoration: BoxDecoration(
+                                  color: AppColors.softSage,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: const Icon(
+                                  Icons.storefront_rounded,
+                                  size: 18,
+                                  color: AppColors.primaryGreen,
+                                ),
+                              ),
+                              title: Text(
+                                place.name,
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textDark,
+                                ),
+                              ),
+                              subtitle: Text(
+                                '${place.address}\n${place.source} • '
+                                '${place.latitude.toStringAsFixed(4)}, '
+                                '${place.longitude.toStringAsFixed(4)}',
+                                style: const TextStyle(
+                                  fontSize: 10.5,
+                                  color: AppColors.textGray,
+                                ),
+                              ),
+                              isThreeLine: true,
+                              onTap: () => _applyPlace(place),
+                            ),
+                        ] else if (_hasSearched &&
+                            !_isSearching &&
+                            _searchError == null)
+                          const SizedBox.shrink(),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 20),
+
+                  // Section Data Restoran
+                  const Padding(
+                    padding: EdgeInsets.only(left: 2, bottom: 10),
+                    child: Text(
+                      'Data Restoran',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textDark,
+                      ),
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: AppShadows.card,
+                    ),
+                    child: Column(
+                      children: [
+                        TextField(
+                          controller: _nameController,
+                          onChanged: (_) => setState(() {}),
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: AppColors.textDark,
+                          ),
+                          decoration: _inputDecoration('Nama restoran'),
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: _categoryController,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: AppColors.textDark,
+                          ),
+                          decoration:
+                              _inputDecoration('Kategori (mis. Ayam, Nasi)'),
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: _addressController,
+                          onChanged: (_) => setState(() {}),
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: AppColors.textDark,
+                          ),
+                          decoration: _inputDecoration('Alamat lengkap'),
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _latitudeController,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                  decimal: true,
+                                  signed: true,
+                                ),
+                                onChanged: (_) => setState(() {}),
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: AppColors.textDark,
+                                ),
+                                decoration: _inputDecoration('Latitude'),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: TextField(
+                                controller: _longitudeController,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                  decimal: true,
+                                  signed: true,
+                                ),
+                                onChanged: (_) => setState(() {}),
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: AppColors.textDark,
+                                ),
+                                decoration: _inputDecoration('Longitude'),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: _hoursController,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: AppColors.textDark,
+                          ),
+                          decoration: _inputDecoration('Jam operasional'),
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: _phoneController,
+                          keyboardType: TextInputType.phone,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: AppColors.textDark,
+                          ),
+                          decoration: _inputDecoration('Nomor telepon'),
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: _descriptionController,
+                          maxLines: 3,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: AppColors.textDark,
+                          ),
+                          decoration: _inputDecoration('Deskripsi restoran'),
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: _imageUrlController,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: AppColors.textDark,
+                          ),
+                          decoration: _inputDecoration('URL foto (opsional)'),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 18),
+
+                  // Section Kisaran Harga
+                  const Padding(
+                    padding: EdgeInsets.only(left: 2, bottom: 10),
+                    child: Text(
+                      'Kisaran Harga',
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textDark,
+                      ),
+                    ),
+                  ),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: PriceRangeHelper.allRanges
+                        .map(
+                          (range) => FoodViewFilterChip(
+                            label: range,
+                            selected: _selectedPriceTag == range,
+                            onTap: () =>
+                                setState(() => _selectedPriceTag = range),
+                          ),
+                        )
+                        .toList(),
+                  ),
+
+                  const SizedBox(height: 22),
+
+                  // Tombol Simpan Restoran (Hijau Tua)
+                  SizedBox(
+                    width: double.infinity,
+                    height: 48,
+                    child: ElevatedButton(
+                      onPressed: _isFilled && !_isSaving ? _save : null,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primaryGreen,
+                        foregroundColor: Colors.white,
+                        disabledBackgroundColor: AppColors.disabledButtonGray,
+                        disabledForegroundColor: AppColors.textGray,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(24),
+                        ),
+                      ),
+                      child: Text(
+                        _isSaving ? 'Menyimpan...' : 'Simpan Restoran',
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 4),
+                    child: Text(
+                      state.isFirebaseConnected
+                          ? 'Entri disimpan ke Firestore.'
+                          : 'Firebase belum terhubung. Entri disimpan di perangkat '
+                              'dan disinkronkan saat Firebase aktif.',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppColors.textGray,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
-          if (_results.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            for (final place in _results)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(
-                  Icons.storefront_rounded,
-                  color: AppColors.primaryGreen,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMitraHeader(BuildContext context, {required String title}) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 10, 18, 10),
+      child: Row(
+        children: [
+          IconButton(
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(
+              Icons.arrow_back_rounded,
+              color: AppColors.textDark,
+            ),
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'MODE MITRA',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.7,
+                    color: AppColors.warmBrown,
+                  ),
                 ),
-                title: Text(
-                  place.name,
+                Text(
+                  title,
                   style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w800,
                     color: AppColors.textDark,
                   ),
                 ),
-                subtitle: Text(
-                  '${place.address}\n${place.source} • '
-                  '${place.latitude.toStringAsFixed(4)}, '
-                  '${place.longitude.toStringAsFixed(4)}',
-                  style: const TextStyle(
-                    fontSize: 10,
-                    color: AppColors.textGray,
-                  ),
-                ),
-                isThreeLine: true,
-                onTap: () => _applyPlace(place),
-              ),
-          ] else if (_hasSearched && !_isSearching && _searchError == null)
-            const SizedBox.shrink(),
-
-          const SizedBox(height: 16),
-          const Text(
-            'Data Restoran',
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w700,
-              color: AppColors.textDark,
+              ],
             ),
           ),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _nameController,
-            onChanged: (_) => setState(() {}),
-            decoration: _inputDecoration('Nama restoran'),
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _categoryController,
-            decoration: _inputDecoration('Kategori (mis. Ayam, Nasi)'),
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _addressController,
-            onChanged: (_) => setState(() {}),
-            decoration: _inputDecoration('Alamat lengkap'),
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _latitudeController,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                    signed: true,
-                  ),
-                  onChanged: (_) => setState(() {}),
-                  decoration: _inputDecoration('Latitude'),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: TextField(
-                  controller: _longitudeController,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                    signed: true,
-                  ),
-                  onChanged: (_) => setState(() {}),
-                  decoration: _inputDecoration('Longitude'),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _hoursController,
-            decoration: _inputDecoration('Jam operasional'),
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _phoneController,
-            keyboardType: TextInputType.phone,
-            decoration: _inputDecoration('Nomor telepon'),
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _descriptionController,
-            maxLines: 3,
-            decoration: _inputDecoration('Deskripsi restoran'),
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _imageUrlController,
-            decoration: _inputDecoration('URL foto (opsional)'),
-          ),
-          const SizedBox(height: 12),
-          const Text(
-            'Kisaran Harga',
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: AppColors.textDark,
+          Container(
+            width: 36,
+            height: 36,
+            decoration: const BoxDecoration(
+              color: AppColors.primaryGreen,
+              shape: BoxShape.circle,
             ),
-          ),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: PriceRangeHelper.allRanges
-                .map(
-                  (range) => FoodViewFilterChip(
-                    label: range,
-                    selected: _selectedPriceTag == range,
-                    onTap: () => setState(() => _selectedPriceTag = range),
-                  ),
-                )
-                .toList(),
-          ),
-          const SizedBox(height: 18),
-          FoodViewPrimaryButton(
-            text: _isSaving ? 'Menyimpan...' : 'Simpan Restoran',
-            onPressed: _isFilled && !_isSaving ? _save : null,
-            enabled: _isFilled && !_isSaving,
-          ),
-          const SizedBox(height: 12),
-          Text(
-            state.isFirebaseConnected
-                ? 'Entri disimpan ke Firestore.'
-                : 'Firebase belum terhubung. Entri disimpan di perangkat '
-                    'dan disinkronkan saat Firebase aktif.',
-            style: const TextStyle(
-              fontSize: 10,
-              color: AppColors.textGray,
+            child: const Icon(
+              Icons.person_outline_rounded,
+              size: 18,
+              color: Colors.white,
             ),
           ),
         ],
@@ -442,21 +639,24 @@ class _OwnerRestaurantFormScreenState extends State<OwnerRestaurantFormScreen> {
   InputDecoration _inputDecoration(String hint) {
     return InputDecoration(
       hintText: hint,
-      hintStyle: const TextStyle(fontSize: 11, color: AppColors.textGray),
+      hintStyle: const TextStyle(fontSize: 12.5, color: AppColors.textGray),
       filled: true,
-      fillColor: const Color(0xFFF7F7F7),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      fillColor: AppColors.softSurface,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
-        borderSide: const BorderSide(color: Color(0xFFE0E0E0)),
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide.none,
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
-        borderSide: const BorderSide(color: Color(0xFFE0E0E0)),
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide.none,
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
-        borderSide: const BorderSide(color: AppColors.primaryOrange),
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(
+          color: AppColors.primaryGreen,
+          width: 1.2,
+        ),
       ),
     );
   }

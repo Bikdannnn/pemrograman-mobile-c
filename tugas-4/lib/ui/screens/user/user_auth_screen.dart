@@ -334,15 +334,15 @@ class _UserAuthScreenState extends State<UserAuthScreen> with ValidationMixin {
                         onPressed: _isSubmitting ? null : _submit,
                         style: ElevatedButton.styleFrom(
                           backgroundColor: _isFormFilled
-                              ? AppColors.primaryOrange
+                              ? AppColors.primaryGreen
                               : AppColors.disabledButtonGray,
                           foregroundColor:
                               _isFormFilled ? Colors.white : AppColors.textDark,
                           disabledBackgroundColor:
-                              AppColors.primaryOrange.withAlpha(150),
+                              AppColors.primaryGreen.withAlpha(150),
                           elevation: 0,
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: BorderRadius.circular(24),
                           ),
                         ),
                         child: _isSubmitting

@@ -39,8 +39,8 @@ class OwnerProfileScreen extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             SizedBox(
-              width: 140,
-              height: 38,
+              width: 180,
+              height: 44,
               child: ElevatedButton(
                 onPressed: () {
                   Navigator.of(context).push(
@@ -49,7 +49,18 @@ class OwnerProfileScreen extends StatelessWidget {
                     ),
                   );
                 },
-                child: const Text('Masuk'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primaryGreen,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                ),
+                child: const Text(
+                  'Masuk',
+                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+                ),
               ),
             ),
           ],
@@ -441,15 +452,8 @@ class OwnerMenuManagementScreen extends StatelessWidget {
 
     if (!state.hasPermission(AppPermission.manageMenus)) {
       return Scaffold(
-        backgroundColor: Colors.white,
-        appBar: AppBar(
-          backgroundColor: AppColors.primaryGreen,
-          title: const Text(
-            'Manajemen Menu',
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-          ),
-          centerTitle: true,
-        ),
+        backgroundColor: AppColors.canvasBg,
+        appBar: const _MitraHeaderBar(title: 'Manajemen Menu'),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
@@ -468,53 +472,35 @@ class OwnerMenuManagementScreen extends StatelessWidget {
         .toList();
 
     return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(
-        backgroundColor: AppColors.primaryGreen,
-        title: const Text(
-          'Manajemen Menu',
-          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-        ),
-        centerTitle: true,
-      ),
+      backgroundColor: AppColors.canvasBg,
+      appBar: const _MitraHeaderBar(title: 'Manajemen Menu'),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+        padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
         children: [
-          // Tombol "+ Tambah menu baru" (persis PEMILIK RESTORAN.svg)
-          InkWell(
-            onTap: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => const OwnerMenuFormScreen(),
-                ),
-              );
-            },
-            borderRadius: BorderRadius.circular(10),
-            child: Container(
-              height: 40,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFFD9D9D9)),
+          // Tombol "+ Tambah menu baru"
+          SizedBox(
+            width: double.infinity,
+            height: 46,
+            child: ElevatedButton.icon(
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const OwnerMenuFormScreen(),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.add_rounded, size: 19),
+              label: const Text(
+                'Tambah menu baru',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
               ),
-              child: const Row(
-                children: [
-                  Icon(
-                    Icons.add_rounded,
-                    size: 18,
-                    color: AppColors.primaryOrange,
-                  ),
-                  SizedBox(width: 8),
-                  Text(
-                    'Tambah menu baru',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w500,
-                      color: AppColors.textDark,
-                    ),
-                  ),
-                ],
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primaryGreen,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24),
+                ),
               ),
             ),
           ),
@@ -669,14 +655,9 @@ class _OwnerMenuFormScreenState extends State<OwnerMenuFormScreen> {
 
     if (!hasAccess) {
       return Scaffold(
-        backgroundColor: Colors.white,
-        appBar: AppBar(
-          backgroundColor: AppColors.primaryGreen,
-          title: Text(
-            _isEditMode ? 'Edit Menu' : 'Tambah Menu',
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-          ),
-          centerTitle: true,
+        backgroundColor: AppColors.canvasBg,
+        appBar: _MitraHeaderBar(
+          title: _isEditMode ? 'Edit Menu' : 'Tambah Menu',
         ),
         body: Center(
           child: Padding(
@@ -694,14 +675,9 @@ class _OwnerMenuFormScreenState extends State<OwnerMenuFormScreen> {
     final apiDishes = state.openDishesState.dataOrNull ?? const [];
 
     return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(
-        backgroundColor: AppColors.primaryGreen,
-        title: Text(
-          _isEditMode ? 'Edit Menu' : 'Tambah Menu',
-          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-        ),
-        centerTitle: true,
+      backgroundColor: AppColors.canvasBg,
+      appBar: _MitraHeaderBar(
+        title: _isEditMode ? 'Edit Menu' : 'Tambah Menu',
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
@@ -954,15 +930,8 @@ class OwnerRatingReviewListScreen extends StatelessWidget {
 
     if (!state.hasPermission(AppPermission.manageMenus)) {
       return Scaffold(
-        backgroundColor: Colors.white,
-        appBar: AppBar(
-          backgroundColor: AppColors.primaryGreen,
-          title: const Text(
-            'Rating & Review',
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-          ),
-          centerTitle: true,
-        ),
+        backgroundColor: AppColors.canvasBg,
+        appBar: const _MitraHeaderBar(title: 'Rating & Review'),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
@@ -981,15 +950,8 @@ class OwnerRatingReviewListScreen extends StatelessWidget {
         .toList();
 
     return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(
-        backgroundColor: AppColors.primaryGreen,
-        title: const Text(
-          'Rating & Review',
-          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-        ),
-        centerTitle: true,
-      ),
+      backgroundColor: AppColors.canvasBg,
+      appBar: const _MitraHeaderBar(title: 'Rating & Review'),
       body: ownerMenus.isEmpty
           ? const Center(
               child: Padding(
@@ -1039,15 +1001,8 @@ class OwnerMenuReviewDetailScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(
-        backgroundColor: AppColors.primaryGreen,
-        title: const Text(
-          'Rating & Review',
-          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-        ),
-        centerTitle: true,
-      ),
+      backgroundColor: AppColors.canvasBg,
+      appBar: const _MitraHeaderBar(title: 'Rating & Review'),
       body: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
         child: Column(
@@ -1109,6 +1064,81 @@ class OwnerMenuReviewDetailScreen extends StatelessWidget {
                 rating: rev.rating,
               ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+
+class _MitraHeaderBar extends StatelessWidget implements PreferredSizeWidget {
+  final String title;
+
+  const _MitraHeaderBar({required this.title});
+
+  @override
+  Size get preferredSize => const Size.fromHeight(64);
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: AppColors.canvasBg,
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 18, 8),
+          child: Row(
+            children: [
+              IconButton(
+                onPressed: () => Navigator.of(context).pop(),
+                icon: const Icon(
+                  Icons.arrow_back_rounded,
+                  color: AppColors.textDark,
+                ),
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Text(
+                      'MODE MITRA',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.7,
+                        color: AppColors.warmBrown,
+                      ),
+                    ),
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 16.5,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textDark,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                width: 36,
+                height: 36,
+                decoration: const BoxDecoration(
+                  color: AppColors.primaryGreen,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.storefront_rounded,
+                  size: 18,
+                  color: Colors.white,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

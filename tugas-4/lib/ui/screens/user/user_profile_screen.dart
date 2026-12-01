@@ -113,9 +113,8 @@ class UserProfileScreen extends StatelessWidget {
                   const SizedBox(height: 18),
                   SizedBox(
                     width: 210,
-                    child: FoodViewPrimaryButton(
-                      text: 'Masuk',
-                      height: 44,
+                    height: 46,
+                    child: ElevatedButton(
                       onPressed: () {
                         Navigator.of(context).push(
                           MaterialPageRoute(
@@ -123,6 +122,21 @@ class UserProfileScreen extends StatelessWidget {
                           ),
                         );
                       },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primaryGreen,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(24),
+                        ),
+                      ),
+                      child: const Text(
+                        'Masuk',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 12),
