@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../core/theme/app_theme.dart';
 
 /// Komponen Peta Lokasi Restoran menggunakan OpenStreetMap Tile API (`flutter_map`)
@@ -32,7 +33,36 @@ class FoodViewMapCard extends StatefulWidget {
 }
 
 class _FoodViewMapCardState extends State<FoodViewMapCard> {
-  bool _showOverlay = false;
+  Future<void> _openInMaps(String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return;
+    try {
+      var launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
+      if (!launched) {
+        launched = await launchUrl(uri, mode: LaunchMode.platformDefault);
+      }
+      if (!launched && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Tidak dapat membuka aplikasi peta.'),
+            duration: Duration(seconds: 2),
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Tidak dapat membuka aplikasi peta.'),
+            duration: Duration(seconds: 2),
+          ),
+        );
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -54,7 +84,7 @@ class _FoodViewMapCardState extends State<FoodViewMapCard> {
             options: MapOptions(
               initialCenter: center,
               initialZoom: 15.2,
-              onTap: (_, __) => setState(() => _showOverlay = !_showOverlay),
+              onTap: (_, __) => _openInMaps(resolvedMapsUrl),
             ),
             children: [
               TileLayer(
@@ -159,7 +189,7 @@ class _FoodViewMapCardState extends State<FoodViewMapCard> {
             right: 14,
             bottom: 12,
             child: GestureDetector(
-              onTap: () => setState(() => _showOverlay = !_showOverlay),
+              onTap: () => _openInMaps(resolvedMapsUrl),
               child: Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 12,
@@ -192,40 +222,6 @@ class _FoodViewMapCardState extends State<FoodViewMapCard> {
               ),
             ),
           ),
-
-          if (_showOverlay)
-            GestureDetector(
-              onTap: () => setState(() => _showOverlay = false),
-              child: Container(
-                color: Colors.black.withAlpha(140),
-                alignment: Alignment.center,
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Lihat ${widget.restaurantName} di Maps',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      resolvedMapsUrl,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 11,
-                        decoration: TextDecoration.underline,
-                        decorationColor: Colors.white,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
         ],
       ),
     );

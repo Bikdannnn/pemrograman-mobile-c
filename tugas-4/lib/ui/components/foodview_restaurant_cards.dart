@@ -811,3 +811,91 @@ class FoodViewFavoriteRestaurantCard extends StatelessWidget {
     );
   }
 }
+
+/// Kartu skeleton loading yang meniru tata letak `FoodViewModernRestaurantCard`.
+class FoodViewRestaurantSkeletonCard extends StatefulWidget {
+  const FoodViewRestaurantSkeletonCard({super.key});
+
+  @override
+  State<FoodViewRestaurantSkeletonCard> createState() =>
+      _FoodViewRestaurantSkeletonCardState();
+}
+
+class _FoodViewRestaurantSkeletonCardState
+    extends State<FoodViewRestaurantSkeletonCard>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1100),
+    )..repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Widget _bone(double? width, double height, {double radius = 8}) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        final color = Color.lerp(
+          const Color(0xFFEDEDED),
+          const Color(0xFFDCDCDC),
+          _controller.value,
+        )!;
+        return Container(
+          width: width,
+          height: height,
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(radius),
+          ),
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: AppShadows.card,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _bone(double.infinity, 156, radius: 14),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(child: _bone(null, 16, radius: 6)),
+              const SizedBox(width: 24),
+              _bone(54, 20, radius: 10),
+            ],
+          ),
+          const SizedBox(height: 8),
+          _bone(140, 12, radius: 6),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              _bone(90, 12, radius: 6),
+              const SizedBox(width: 12),
+              _bone(70, 12, radius: 6),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}

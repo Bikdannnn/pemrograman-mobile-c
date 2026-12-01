@@ -427,14 +427,15 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
             const SizedBox(height: 14),
 
             // Daftar Restoran Terdekat (Data Nyata)
-            if (state.isLoadingAggregator && rekomendasiList.isEmpty)
-              const SizedBox(
-                height: 180,
-                child: Center(
-                  child: CircularProgressIndicator(
-                    color: AppColors.primaryOrange,
-                    strokeWidth: 2.5,
-                  ),
+            if (state.isLoadingAggregator)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Column(
+                  children: const [
+                    FoodViewRestaurantSkeletonCard(),
+                    FoodViewRestaurantSkeletonCard(),
+                    FoodViewRestaurantSkeletonCard(),
+                  ],
                 ),
               )
             else if (rekomendasiList.isEmpty)

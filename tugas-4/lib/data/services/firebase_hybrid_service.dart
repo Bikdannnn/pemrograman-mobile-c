@@ -1126,8 +1126,7 @@ class FirebaseHybridService {
             await FirebaseFirestore.instance.collection('menus').get();
         for (final doc in snapshot.docs) {
           final data = Map<String, dynamic>.from(doc.data());
-          data.remove('createdAt');
-          data.remove('updatedAt');
+          data.removeWhere((_, value) => value is Timestamp);
           merged[doc.id] = {'id': doc.id, ...data};
         }
         await _writeLocalCollectionMap(_localMenusKey, merged);
@@ -1246,8 +1245,7 @@ class FirebaseHybridService {
             await FirebaseFirestore.instance.collection('restaurants').get();
         for (final doc in snapshot.docs) {
           final data = Map<String, dynamic>.from(doc.data());
-          data.remove('createdAt');
-          data.remove('updatedAt');
+          data.removeWhere((_, value) => value is Timestamp);
           merged[doc.id] = {'id': doc.id, ...data};
         }
         await _writeLocalCollectionMap(_localRestaurantsKey, merged);

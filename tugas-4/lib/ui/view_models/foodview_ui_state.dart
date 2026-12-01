@@ -273,6 +273,7 @@ class FoodViewUiState extends ChangeNotifier {
     String name,
   ) async {
     _hasManualLocation = true;
+    _isLoadingAggregator = true;
     _setLocation(
       latitude,
       longitude,
@@ -299,12 +300,13 @@ class FoodViewUiState extends ChangeNotifier {
   /// Menghapus lokasi pilihan dan kembali ke deteksi otomatis.
   Future<void> clearManualLocation() async {
     _hasManualLocation = false;
+    _isLoadingAggregator = true;
     _currentAreaName = 'Lokasi tidak terdeteksi';
+    notifyListeners();
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_manualLocationKey);
     } catch (_) {}
-    notifyListeners();
     await refreshLocation();
     _aggregatorRepo.clearCache();
     await fetchAggregatedMultiApiData();
@@ -798,9 +800,15 @@ class FoodViewUiState extends ChangeNotifier {
     for (final doc in docs) {
       final id = (doc['id'] ?? '').toString();
       final name = (doc['name'] ?? '').toString();
-      final latitude = (doc['latitude'] as num?)?.toDouble();
-      final longitude = (doc['longitude'] as num?)?.toDouble();
-      if (id.isEmpty || name.isEmpty || latitude == null || longitude == null) {
+      final latitude = (doc['latitude'] as num?)?.toDouble() ??
+          double.tryParse((doc['latitude'] ?? '').toString()) ??
+          _userLatitude ??
+          -7.2575;
+      final longitude = (doc['longitude'] as num?)?.toDouble() ??
+          double.tryParse((doc['longitude'] ?? '').toString()) ??
+          _userLongitude ??
+          112.7521;
+      if (id.isEmpty || name.isEmpty) {
         continue;
       }
 
