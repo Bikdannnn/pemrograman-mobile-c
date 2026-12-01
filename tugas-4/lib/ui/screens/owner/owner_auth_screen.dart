@@ -126,25 +126,6 @@ class _OwnerAuthScreenState extends State<OwnerAuthScreen>
     return true;
   }
 
-  void _fillDemoOwner() {
-    setState(() {
-      _showValidationErrors = false;
-      _authError = null;
-      if (_isRegister) {
-        _fullNameController.text = 'Atik Rosdalinah';
-        _emailController.text = 'buatik.cabang@gmail.com';
-        _phoneController.text = '081234152673';
-        _passwordController.text = '12345678';
-        _restoNameController.text = 'Warung Bu Atik';
-        _restoAddressController.text = 'Jl. Samata, Borong Indah, Makassar';
-        _legalFileName = 'surat-legalitas-wrg-bu-atik.jpg';
-      } else {
-        _emailController.text = 'buatikwar@gmail.com';
-        _passwordController.text = '12345678';
-      }
-    });
-  }
-
   Future<void> _submit() async {
     if (_isSubmitting) return;
     FocusScope.of(context).unfocus();
@@ -241,18 +222,7 @@ class _OwnerAuthScreenState extends State<OwnerAuthScreen>
                               ),
                             ),
                           ),
-                          TextButton(
-                            onPressed: _isSubmitting ? null : _fillDemoOwner,
-                            child: const Text(
-                              'Isi Demo',
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: Colors.white,
-                                decoration: TextDecoration.underline,
-                                decorationColor: Colors.white,
-                              ),
-                            ),
-                          ),
+                          const SizedBox(width: 48),
                         ],
                       ),
                     ),
@@ -402,7 +372,8 @@ class _OwnerAuthScreenState extends State<OwnerAuthScreen>
                                         onTap: () {
                                           setState(() {
                                             _legalFileName =
-                                                'surat-legalitas-wrg-bu-atik.jpg';
+                                                'surat-legalitas-'
+                                                '${DateTime.now().millisecondsSinceEpoch}.jpg';
                                             _authError = null;
                                           });
                                         },

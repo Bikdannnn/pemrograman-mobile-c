@@ -45,34 +45,49 @@ class OwnerNotificationScreen extends StatelessWidget {
           ),
         ),
         Expanded(
-          child: ListView.builder(
-            itemCount: state.ownerNotifications.length,
-            itemBuilder: (context, index) {
-              final notif = state.ownerNotifications[index];
-              return FoodViewNotificationTile(
-                menuName: notif.menuName,
-                userName: notif.userName,
-                stars: notif.stars,
-                avatarAsset: notif.avatarAsset,
-                onTap: () {
-                  final ownerMenus = state.menus
-                      .where((m) => m.restaurantId == state.activeOwnerRestaurantId)
-                      .toList();
-                  final targetMenu = ownerMenus.isNotEmpty
-                      ? ownerMenus.first
-                      : (state.menus.isNotEmpty ? state.menus.first : null);
-                  if (targetMenu == null) return;
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => OwnerMenuReviewDetailScreen(
-                        menu: targetMenu,
+          child: state.ownerNotifications.isEmpty
+              ? const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Text(
+                      'Belum ada notifikasi ulasan.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: AppColors.textGray,
                       ),
                     ),
-                  );
-                },
-              );
-            },
-          ),
+                  ),
+                )
+              : ListView.builder(
+                  itemCount: state.ownerNotifications.length,
+                  itemBuilder: (context, index) {
+                    final notif = state.ownerNotifications[index];
+                    return FoodViewNotificationTile(
+                      menuName: notif.menuName,
+                      userName: notif.userName,
+                      stars: notif.stars,
+                      avatarAsset: notif.avatarAsset,
+                      onTap: () {
+                        final ownerMenus = state.menus
+                            .where(
+                              (m) =>
+                                  m.restaurantId ==
+                                  state.activeOwnerRestaurantId,
+                            )
+                            .toList();
+                        if (ownerMenus.isEmpty) return;
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => OwnerMenuReviewDetailScreen(
+                              menu: ownerMenus.first,
+                            ),
+                          ),
+                        );
+                      },
+                    );
+                  },
+                ),
         ),
       ],
     );

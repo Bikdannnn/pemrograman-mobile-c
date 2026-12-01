@@ -2,12 +2,19 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 import 'foodview_star_rating.dart';
 
-ImageProvider _resolveAvatarProvider(String path) {
+ImageProvider? _resolveAvatarProvider(String path) {
   final clean = path.trim();
+  if (clean.isEmpty) return null;
   if (clean.startsWith('http://') || clean.startsWith('https://')) {
     return NetworkImage(clean);
   }
   return AssetImage(clean);
+}
+
+Widget _avatarChild(String avatarAsset) {
+  return _resolveAvatarProvider(avatarAsset) == null
+      ? const Icon(Icons.person_rounded, color: AppColors.textGray)
+      : const SizedBox.shrink();
 }
 
 /// Item Ulasan/Komentar Pelanggan sesuai `Components.svg`, `USER.svg`, dan `PEMILIK RESTORAN.svg`:
@@ -23,7 +30,7 @@ class FoodViewReviewCommentTile extends StatelessWidget {
     required this.userName,
     required this.comment,
     required this.avatarAsset,
-    this.rating = 5.0,
+    this.rating = 0,
   });
 
   @override
@@ -36,6 +43,7 @@ class FoodViewReviewCommentTile extends StatelessWidget {
           CircleAvatar(
             radius: 20,
             backgroundImage: _resolveAvatarProvider(avatarAsset),
+            child: _avatarChild(avatarAsset),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -58,8 +66,10 @@ class FoodViewReviewCommentTile extends StatelessWidget {
                     height: 1.3,
                   ),
                 ),
-                const SizedBox(height: 4),
-                FoodViewStarRow(rating: rating, size: 13),
+                if (rating > 0) ...[
+                  const SizedBox(height: 4),
+                  FoodViewStarRow(rating: rating, size: 13),
+                ],
               ],
             ),
           ),
@@ -99,6 +109,7 @@ class FoodViewChatListTile extends StatelessWidget {
             CircleAvatar(
               radius: 23,
               backgroundImage: _resolveAvatarProvider(avatarAsset),
+              child: _avatarChild(avatarAsset),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -225,7 +236,7 @@ class FoodViewNotificationTile extends StatelessWidget {
     super.key,
     required this.menuName,
     required this.userName,
-    this.stars = 5,
+    this.stars = 0,
     required this.avatarAsset,
     this.onTap,
   });
@@ -241,6 +252,7 @@ class FoodViewNotificationTile extends StatelessWidget {
             CircleAvatar(
               radius: 21,
               backgroundImage: _resolveAvatarProvider(avatarAsset),
+              child: _avatarChild(avatarAsset),
             ),
             const SizedBox(width: 12),
             Expanded(

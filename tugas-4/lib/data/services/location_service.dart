@@ -1,58 +1,94 @@
+import 'dart:convert';
 import 'dart:math' show sin, cos, atan2, sqrt, pi;
 import 'package:geolocator/geolocator.dart';
+import 'package:http/http.dart' as http;
+
+/// Lokasi perkiraan dari alamat IP. Dipakai saat GPS tidak tersedia,
+/// misalnya di desktop atau emulator tanpa layanan lokasi.
+class IpLocationResult {
+  final double latitude;
+  final double longitude;
+  final String areaName;
+
+  const IpLocationResult({
+    required this.latitude,
+    required this.longitude,
+    this.areaName = '',
+  });
+}
 
 /// Service untuk mendapatkan lokasi GPS pengguna dan menghitung jarak
 class LocationService {
   static final LocationService instance = LocationService._();
   LocationService._();
 
+  final http.Client _client = http.Client();
+
   Position? _lastPosition;
   Position? get lastPosition => _lastPosition;
 
-  /// Meminta izin lokasi dan mendapatkan posisi saat ini
+  /// Meminta izin lokasi dan mendapatkan posisi saat ini.
+  /// Mengembalikan `null` jika GPS tidak tersedia atau izin ditolak.
   Future<Position?> getCurrentPosition() async {
     try {
       bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (!serviceEnabled) return _fallbackMakassar();
+      if (!serviceEnabled) return null;
 
       LocationPermission permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
         if (permission == LocationPermission.denied) {
-          return _fallbackMakassar();
+          return null;
         }
       }
       if (permission == LocationPermission.deniedForever) {
-        return _fallbackMakassar();
+        return null;
       }
+
+      _lastPosition = await Geolocator.getLastKnownPosition();
 
       _lastPosition = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.medium,
-          timeLimit: Duration(seconds: 10),
+          timeLimit: Duration(seconds: 20),
         ),
       );
       return _lastPosition;
     } catch (_) {
-      return _fallbackMakassar();
+      return _lastPosition;
     }
   }
 
-  /// Fallback ke pusat Makassar jika GPS tidak tersedia
-  Position _fallbackMakassar() {
-    _lastPosition = Position(
-      latitude: -5.1477,
-      longitude: 119.4327,
-      timestamp: DateTime.now(),
-      accuracy: 0,
-      altitude: 0,
-      altitudeAccuracy: 0,
-      heading: 0,
-      headingAccuracy: 0,
-      speed: 0,
-      speedAccuracy: 0,
-    );
-    return _lastPosition!;
+  /// Mendapatkan lokasi perkiraan dari alamat IP melalui ipwho.is.
+  /// Dipakai sebagai cadangan saat GPS tidak tersedia.
+  Future<IpLocationResult?> getApproximateLocation() async {
+    try {
+      final response = await _client
+          .get(Uri.parse('https://ipwho.is/'))
+          .timeout(const Duration(seconds: 7));
+      if (response.statusCode != 200) return null;
+
+      final data = json.decode(response.body) as Map<String, dynamic>;
+      if (data['success'] == false) return null;
+
+      final latitude = (data['latitude'] as num?)?.toDouble();
+      final longitude = (data['longitude'] as num?)?.toDouble();
+      if (latitude == null || longitude == null) return null;
+
+      final city = (data['city'] as String?)?.trim() ?? '';
+      final region = (data['region'] as String?)?.trim() ?? '';
+      final areaName = city.isNotEmpty && region.isNotEmpty && city != region
+          ? '$city, $region'
+          : (city.isNotEmpty ? city : region);
+
+      return IpLocationResult(
+        latitude: latitude,
+        longitude: longitude,
+        areaName: areaName,
+      );
+    } catch (_) {
+      return null;
+    }
   }
 
   /// Menghitung jarak antara 2 titik koordinat (Haversine formula) dalam meter
@@ -75,44 +111,6 @@ class LocationService {
   }
 
   static double _degToRad(double deg) => deg * (pi / 180);
-
-  /// Mendeteksi nama wilayah / kecamatan berdasarkan koordinat
-  static String detectAreaName(double lat, double lon) {
-    // Area Samata / Somba Opu (Gowa)
-    if (lat <= -5.18 && lon >= 119.46) {
-      return 'Samata, Somba Opu';
-    }
-    // Area Panakkukang (Makassar)
-    if (lat >= -5.17 && lat <= -5.14 && lon >= 119.43) {
-      return 'Panakkukang, Makassar';
-    }
-    // Area Losari / Ujung Pandang (Makassar)
-    if (lon < 119.43) {
-      return 'Losari / Ujung Pandang';
-    }
-    return 'Makassar & Sekitarnya';
-  }
-
-  /// Menentukan area/kecamatan dari teks alamat
-  static String extractDistrict(String address) {
-    final lower = address.toLowerCase();
-    if (lower.contains('somba opu') || lower.contains('samata')) {
-      return 'Kec. Somba Opu, Gowa';
-    }
-    if (lower.contains('panakkukang')) {
-      return 'Kec. Panakkukang, Makassar';
-    }
-    if (lower.contains('losari')) {
-      return 'Losari, Makassar';
-    }
-    if (lower.contains('ujung pandang')) {
-      return 'Kec. Ujung Pandang, Makassar';
-    }
-    if (lower.contains('wajo')) {
-      return 'Kec. Wajo, Makassar';
-    }
-    return 'Makassar';
-  }
 
   /// Format jarak ke string yang user-friendly
   static String formatDistance(double meters) {

@@ -180,14 +180,11 @@ class _UserRestaurantDetailScreenState
                   itemCount: restaurant.galleryAssets.length,
                   separatorBuilder: (_, __) => const SizedBox(width: 10),
                   itemBuilder: (context, index) {
-                    return ClipRRect(
+                    return FoodViewUniversalImage(
+                      imagePath: restaurant.galleryAssets[index],
+                      width: 155,
+                      height: 145,
                       borderRadius: BorderRadius.circular(10),
-                      child: Image.asset(
-                        restaurant.galleryAssets[index],
-                        width: 155,
-                        height: 145,
-                        fit: BoxFit.cover,
-                      ),
                     );
                   },
                 ),
@@ -270,32 +267,45 @@ class _UserRestaurantDetailScreenState
           onChanged: (_) => setState(() {}),
         ),
         const SizedBox(height: 14),
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: menus.length,
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            crossAxisSpacing: 14,
-            mainAxisSpacing: 14,
-            childAspectRatio: 0.88,
+        if (menus.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 24),
+            child: Center(
+              child: Text(
+                'Belum ada menu dari API untuk restoran ini.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 11, color: AppColors.textGray),
+              ),
+            ),
+          )
+        else
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: menus.length,
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              crossAxisSpacing: 14,
+              mainAxisSpacing: 14,
+              childAspectRatio: 0.88,
+            ),
+            itemBuilder: (context, index) {
+              final m = menus[index];
+              return FoodViewRestaurantMenuGridCard(
+                name: m.name,
+                imageAsset: m.networkImageUrl ?? m.imageAsset,
+                rating: m.averageRating,
+                reviewerCount: m.reviewerCount,
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => UserMenuDetailScreen(menu: m),
+                    ),
+                  );
+                },
+              );
+            },
           ),
-          itemBuilder: (context, index) {
-            final m = menus[index];
-            return FoodViewRestaurantMenuGridCard(
-              name: m.name,
-              imageAsset: m.imageAsset,
-              reviewerCount: m.reviewerCount,
-              onTap: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => UserMenuDetailScreen(menu: m),
-                  ),
-                );
-              },
-            );
-          },
-        ),
       ],
     );
   }

@@ -22,8 +22,8 @@ class FoodViewRestaurantCard extends StatelessWidget {
     required this.category,
     required this.address,
     required this.imageAsset,
-    this.rating = 5.0,
-    this.reviewerCount = '3rb',
+    this.rating = 0,
+    this.reviewerCount = '',
     this.starsOnTop = false,
     this.onTap,
   });
@@ -135,11 +135,11 @@ class FoodViewTopOfTheWeekCard extends StatelessWidget {
 
   const FoodViewTopOfTheWeekCard({
     super.key,
-    this.restaurantName = 'Black Canyon',
-    this.dishName = 'Pastrami Pizza',
-    this.price = 'Rp75.000',
-    this.dishImageAsset = 'assets/images/u_us_11.png',
-    this.sideImageAsset = 'assets/images/u_us_12.png',
+    required this.restaurantName,
+    required this.dishName,
+    required this.price,
+    required this.dishImageAsset,
+    required this.sideImageAsset,
     this.onTap,
   });
 
@@ -278,7 +278,7 @@ class FoodViewRiwayatRestaurantCard extends StatelessWidget {
     required this.category,
     required this.address,
     required this.imageAsset,
-    this.rating = 5.0,
+    this.rating = 0,
     required this.onViewTap,
   });
 
@@ -402,7 +402,7 @@ class FoodViewFavoriteRestaurantCard extends StatelessWidget {
     required this.category,
     required this.address,
     required this.imageAsset,
-    this.ratingText = '5,0',
+    this.ratingText = '',
     this.onTap,
     this.onRemoveFavorite,
   });
@@ -435,39 +435,40 @@ class FoodViewFavoriteRestaurantCard extends StatelessWidget {
                   height: 70,
                   borderRadius: BorderRadius.circular(8),
                 ),
-                Positioned(
-                  left: 6,
-                  bottom: 4,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.star_rounded,
-                          size: 11,
-                          color: AppColors.starYellow,
-                        ),
-                        const SizedBox(width: 2),
-                        Text(
-                          ratingText,
-                          style: const TextStyle(
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.textDark,
+                if (ratingText.isNotEmpty)
+                  Positioned(
+                    left: 6,
+                    bottom: 4,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.star_rounded,
+                            size: 11,
+                            color: AppColors.starYellow,
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 2),
+                          Text(
+                            ratingText,
+                            style: const TextStyle(
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textDark,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
               ],
             ),
             const SizedBox(width: 12),

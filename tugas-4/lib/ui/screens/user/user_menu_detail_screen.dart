@@ -69,10 +69,13 @@ class _UserMenuDetailScreenState extends State<UserMenuDetailScreen> {
       (m) => m.id == widget.menu.id,
       orElse: () => widget.menu,
     );
-    final parentRestaurant = state.restaurants.firstWhere(
-      (r) => r.id == currentMenu.restaurantId,
-      orElse: () => state.restaurants.first,
-    );
+    RestaurantModel? parentRestaurant;
+    for (final r in state.restaurants) {
+      if (r.id == currentMenu.restaurantId) {
+        parentRestaurant = r;
+        break;
+      }
+    }
     final isReadyToSend = _reviewController.text.trim().isNotEmpty;
 
     return Scaffold(
@@ -112,28 +115,12 @@ class _UserMenuDetailScreenState extends State<UserMenuDetailScreen> {
 
               const SizedBox(height: 10),
 
-              // Foto Hidangan Besar (mendukung foto Open API maupun foto lokal Figma)
-              ClipRRect(
+              // Foto Hidangan Besar dari API
+              FoodViewUniversalImage(
+                imagePath: currentMenu.networkImageUrl ?? currentMenu.imageAsset,
+                width: double.infinity,
+                height: 205,
                 borderRadius: BorderRadius.circular(10),
-                child: currentMenu.networkImageUrl != null
-                    ? Image.network(
-                        currentMenu.networkImageUrl!,
-                        width: double.infinity,
-                        height: 205,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => Image.asset(
-                          currentMenu.imageAsset,
-                          width: double.infinity,
-                          height: 205,
-                          fit: BoxFit.cover,
-                        ),
-                      )
-                    : Image.asset(
-                        currentMenu.imageAsset,
-                        width: double.infinity,
-                        height: 205,
-                        fit: BoxFit.cover,
-                      ),
               ),
 
               const SizedBox(height: 12),
@@ -149,36 +136,37 @@ class _UserMenuDetailScreenState extends State<UserMenuDetailScreen> {
                       color: AppColors.primaryOrange,
                     ),
                   ),
-                  GestureDetector(
-                    onTap: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => UserRestaurantDetailScreen(
-                            restaurant: parentRestaurant,
+                  if (parentRestaurant != null)
+                    GestureDetector(
+                      onTap: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => UserRestaurantDetailScreen(
+                              restaurant: parentRestaurant!,
+                            ),
                           ),
-                        ),
-                      );
-                    },
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.storefront_rounded,
-                          size: 13,
-                          color: AppColors.primaryGreen,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          currentMenu.restaurantName,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
+                        );
+                      },
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.storefront_rounded,
+                            size: 13,
                             color: AppColors.primaryGreen,
-                            decoration: TextDecoration.underline,
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 4),
+                          Text(
+                            currentMenu.restaurantName,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.primaryGreen,
+                              decoration: TextDecoration.underline,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
                 ],
               ),
               const SizedBox(height: 3),
@@ -314,6 +302,12 @@ class _UserMenuDetailScreenState extends State<UserMenuDetailScreen> {
               ),
 
               const SizedBox(height: 18),
+
+              if (currentMenu.reviews.isEmpty)
+                const Text(
+                  'Belum ada ulasan untuk menu ini.',
+                  style: TextStyle(fontSize: 11, color: AppColors.textGray),
+                ),
 
               for (final rev in currentMenu.reviews)
                 FoodViewReviewCommentTile(

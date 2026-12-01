@@ -10,7 +10,7 @@ class FoodViewStarRow extends StatelessWidget {
 
   const FoodViewStarRow({
     super.key,
-    this.rating = 5.0,
+    this.rating = 0,
     this.maxStars = 5,
     this.size = 13,
     this.reviewerCountText,
@@ -30,7 +30,7 @@ class FoodViewStarRow extends StatelessWidget {
                 ? AppColors.starYellow
                 : const Color(0xFFD9D9D9),
           ),
-        if (reviewerCountText != null) ...[
+        if (reviewerCountText != null && reviewerCountText!.isNotEmpty) ...[
           const SizedBox(width: 4),
           Text(
             '• ',

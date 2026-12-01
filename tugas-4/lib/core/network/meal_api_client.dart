@@ -23,9 +23,9 @@ class MealRecipeItem {
     required this.imageUrl,
     required this.instructions,
     required this.ingredients,
-    this.calories = 400,
-    this.prepTimeMinutes = 20,
-    this.rating = 4.8,
+    this.calories = 0,
+    this.prepTimeMinutes = 0,
+    this.rating = 0,
     required this.priceFormatted,
   });
 }
@@ -66,28 +66,30 @@ class MealApiClient {
           return recipes.take(limit).map((raw) {
             final map = raw as Map<String, dynamic>;
             final id = 'recipe_${map['id']}';
-            final name = (map['name'] as String?) ?? 'Menu Lezat';
-            final cuisine = (map['cuisine'] as String?) ?? 'Asian';
-            final mealTypes = (map['mealType'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? ['Main Course'];
-            final calories = (map['caloriesPerServing'] as num?)?.toInt() ?? 420;
-            final prep = (map['prepTimeMinutes'] as num?)?.toInt() ?? 20;
-            final rating = (map['rating'] as num?)?.toDouble() ?? 4.8;
+            final name = (map['name'] as String?) ?? '';
+            final cuisine = (map['cuisine'] as String?) ?? '';
+            final mealTypes = (map['mealType'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? [];
+            final calories = (map['caloriesPerServing'] as num?)?.toInt();
+            final prep = (map['prepTimeMinutes'] as num?)?.toInt() ?? 0;
+            final rating = (map['rating'] as num?)?.toDouble() ?? 0;
             final ingredients = (map['ingredients'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? [];
             final instructionsList = (map['instructions'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? [];
-            final priceNum = ((calories.clamp(200, 750) ~/ 10) * 1000);
+            final priceFormatted = calories == null
+                ? ''
+                : 'Rp${_formatThousands((calories.clamp(200, 750) ~/ 10) * 1000)}';
 
             return MealRecipeItem(
               id: id,
               name: name,
-              category: mealTypes.first,
+              category: mealTypes.isNotEmpty ? mealTypes.first : '',
               cuisine: cuisine,
               imageUrl: (map['image'] as String?) ?? '',
               instructions: instructionsList.join(' '),
               ingredients: ingredients,
-              calories: calories,
+              calories: calories ?? 0,
               prepTimeMinutes: prep,
               rating: rating,
-              priceFormatted: 'Rp${_formatThousands(priceNum)}',
+              priceFormatted: priceFormatted,
             );
           }).toList();
         }
@@ -111,26 +113,26 @@ class MealApiClient {
               if (ing.isNotEmpty) ingredients.add(ing);
             }
             return MealRecipeItem(
-              id: (jsonMap['idMeal'] as String?) ?? 'meal_${DateTime.now().millisecondsSinceEpoch}',
-              name: (jsonMap['strMeal'] as String?) ?? 'Menu Pilihan',
-              category: (jsonMap['strCategory'] as String?) ?? 'Makanan',
-              cuisine: (jsonMap['strArea'] as String?) ?? 'Nusantara',
+              id: (jsonMap['idMeal'] as String?) ?? '',
+              name: (jsonMap['strMeal'] as String?) ?? '',
+              category: (jsonMap['strCategory'] as String?) ?? '',
+              cuisine: (jsonMap['strArea'] as String?) ?? '',
               imageUrl: (jsonMap['strMealThumb'] as String?) ?? '',
               instructions: (jsonMap['strInstructions'] as String?) ?? '',
               ingredients: ingredients,
-              calories: 450,
-              prepTimeMinutes: 25,
-              rating: 4.9,
-              priceFormatted: 'Rp32.000',
+              calories: 0,
+              prepTimeMinutes: 0,
+              rating: 0,
+              priceFormatted: '',
             );
           }).toList();
         }
       }
     } catch (_) {
-      // Fallback lokal jika offline
+      // Tidak ada data dari API
     }
 
-    return _fallbackMeals.take(limit).toList();
+    return const [];
   }
 
   String _mapCategoryToSearchTerm(String category) {
@@ -159,33 +161,4 @@ class MealApiClient {
     }
     return buf.toString();
   }
-
-  static const List<MealRecipeItem> _fallbackMeals = [
-    MealRecipeItem(
-      id: 'fallback_01',
-      name: 'Ayam Bakar Madu Spesial',
-      category: 'Ayam',
-      cuisine: 'Indonesian',
-      imageUrl: 'https://images.unsplash.com/photo-1598103442097-8b74394b95c6?w=600&auto=format&fit=crop&q=80',
-      instructions: 'Ayam bakar dengan bumbu kecap madu khas nusantara yang gurih manis.',
-      ingredients: ['Ayam Kampung', 'Madu Hutan', 'Kecap Manis', 'Bawang Merah', 'Cabai Rawit'],
-      calories: 480,
-      prepTimeMinutes: 30,
-      rating: 4.9,
-      priceFormatted: 'Rp38.000',
-    ),
-    MealRecipeItem(
-      id: 'fallback_02',
-      name: 'Nasi Goreng Seafood Spesial',
-      category: 'Seafood',
-      cuisine: 'Indonesian',
-      imageUrl: 'https://images.unsplash.com/photo-1603133872878-684f208fb84b?w=600&auto=format&fit=crop&q=80',
-      instructions: 'Nasi goreng harum dengan udang segar, cumi, dan telur mata sapi.',
-      ingredients: ['Nasi Putih', 'Udang Segar', 'Cumi', 'Telur', 'Bumbu Rempah'],
-      calories: 520,
-      prepTimeMinutes: 20,
-      rating: 4.8,
-      priceFormatted: 'Rp35.000',
-    ),
-  ];
 }

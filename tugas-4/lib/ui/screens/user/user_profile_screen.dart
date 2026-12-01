@@ -114,7 +114,12 @@ class UserProfileScreen extends StatelessWidget {
           const SizedBox(height: 18),
           const CircleAvatar(
             radius: 46,
-            backgroundImage: AssetImage('assets/images/u_pm_0.png'),
+            backgroundColor: Color(0xFFE1EEDD),
+            child: Icon(
+              Icons.person_rounded,
+              size: 52,
+              color: AppColors.primaryGreen,
+            ),
           ),
           const SizedBox(height: 12),
           Row(
@@ -137,9 +142,9 @@ class UserProfileScreen extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 4),
-          const Text(
-            'Telah Mereview Sebanyak 100 Rumah Makan',
-            style: TextStyle(
+          Text(
+            'Telah Mereview Sebanyak ${state.userReviewCount} Rumah Makan',
+            style: const TextStyle(
               fontSize: 10.5,
               color: AppColors.textGray,
             ),
@@ -380,10 +385,13 @@ class _UserFavoritkuScreenState extends State<UserFavoritkuScreen> {
                         return FoodViewFavoriteMenuDetailCard(
                           restaurantName: m.restaurantName,
                           restaurantCategory: m.restaurantCategory,
+                          ratingText: m.averageRating > 0
+                              ? m.averageRating.toStringAsFixed(1)
+                              : '',
                           menuName: m.name,
                           description: m.description,
                           price: m.price,
-                          imageAsset: m.imageAsset,
+                          imageAsset: m.networkImageUrl ?? m.imageAsset,
                           onTap: () {
                             Navigator.of(context).push(
                               MaterialPageRoute(
@@ -449,18 +457,42 @@ class _UserRiwayatReviewScreenState extends State<UserRiwayatReviewScreen> {
     final state = context.watch<FoodViewUiState>();
     final query = _searchController.text.trim().toLowerCase();
 
-    // Dinamis: mengambil restoran yang tersedia (bukan hardcoded ID)
-    final allRestaurants = state.restaurants;
+    // Hanya restoran yang benar-benar pernah direview pengguna aktif.
+    final reviewedRestaurants = state.userDisplayName.isEmpty
+        ? <RestaurantModel>[]
+        : state.restaurants
+            .where(
+              (r) => r.reviews.any(
+                (rev) => rev.userName == state.userDisplayName,
+              ),
+            )
+            .toList();
 
     bool matches(RestaurantModel r) =>
         query.isEmpty ||
         r.name.toLowerCase().contains(query) ||
         r.category.toLowerCase().contains(query);
 
-    final todayRestaurant = allRestaurants.isNotEmpty ? allRestaurants.first : null;
-    final yesterdayRestaurants = allRestaurants.length > 1
-        ? allRestaurants.skip(1).take(2).toList()
-        : <RestaurantModel>[];
+    bool isReviewedToday(RestaurantModel r) {
+      final now = DateTime.now();
+      return r.reviews
+          .where((rev) => rev.userName == state.userDisplayName)
+          .map((rev) => rev.createdAt)
+          .whereType<DateTime>()
+          .any(
+            (d) =>
+                d.year == now.year && d.month == now.month && d.day == now.day,
+          );
+    }
+
+    final todayRestaurants = reviewedRestaurants
+        .where(isReviewedToday)
+        .where(matches)
+        .toList();
+    final earlierRestaurants = reviewedRestaurants
+        .where((r) => !isReviewedToday(r))
+        .where(matches)
+        .toList();
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -495,7 +527,7 @@ class _UserRiwayatReviewScreenState extends State<UserRiwayatReviewScreen> {
               ),
             ),
             Expanded(
-              child: allRestaurants.isEmpty
+              child: todayRestaurants.isEmpty && earlierRestaurants.isEmpty
                   ? const Center(
                       child: Text(
                         'Belum ada riwayat review.',
@@ -517,7 +549,7 @@ class _UserRiwayatReviewScreenState extends State<UserRiwayatReviewScreen> {
                           ),
                         ),
                         const SizedBox(height: 8),
-                        if (todayRestaurant != null && matches(todayRestaurant)) ...[
+                        if (todayRestaurants.isNotEmpty) ...[
                           const Text(
                             'Hari Ini',
                             style: TextStyle(
@@ -526,34 +558,33 @@ class _UserRiwayatReviewScreenState extends State<UserRiwayatReviewScreen> {
                             ),
                           ),
                           const SizedBox(height: 8),
-                          FoodViewRiwayatRestaurantCard(
-                            name: todayRestaurant.name,
-                            category: todayRestaurant.category,
-                            address: todayRestaurant.address,
-                            imageAsset: todayRestaurant.imageAsset,
-                            onViewTap: () =>
-                                _openDetail(context, todayRestaurant),
-                          ),
+                          for (final r in todayRestaurants)
+                            FoodViewRiwayatRestaurantCard(
+                              name: r.name,
+                              category: r.category,
+                              address: r.address,
+                              imageAsset: r.imageAsset,
+                              onViewTap: () => _openDetail(context, r),
+                            ),
                         ],
                         const SizedBox(height: 6),
-                        if (yesterdayRestaurants.isNotEmpty) ...[
+                        if (earlierRestaurants.isNotEmpty) ...[
                           const Text(
-                            'Kemarin',
+                            'Sebelumnya',
                             style: TextStyle(
                               fontSize: 10.5,
                               color: AppColors.textGray,
                             ),
                           ),
                           const SizedBox(height: 8),
-                          for (final r in yesterdayRestaurants)
-                            if (matches(r))
-                              FoodViewRiwayatRestaurantCard(
-                                name: r.name,
-                                category: r.category,
-                                address: r.address,
-                                imageAsset: r.imageAsset,
-                                onViewTap: () => _openDetail(context, r),
-                              ),
+                          for (final r in earlierRestaurants)
+                            FoodViewRiwayatRestaurantCard(
+                              name: r.name,
+                              category: r.category,
+                              address: r.address,
+                              imageAsset: r.imageAsset,
+                              onViewTap: () => _openDetail(context, r),
+                            ),
                         ],
                       ],
                     ),
@@ -612,14 +643,11 @@ class UserRiwayatDetailScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    ClipRRect(
+                    FoodViewUniversalImage(
+                      imagePath: restaurant.imageAsset,
+                      width: double.infinity,
+                      height: 195,
                       borderRadius: BorderRadius.circular(10),
-                      child: Image.asset(
-                        restaurant.imageAsset,
-                        width: double.infinity,
-                        height: 195,
-                        fit: BoxFit.cover,
-                      ),
                     ),
                     const SizedBox(height: 14),
                     Text(
@@ -695,8 +723,11 @@ class UserRiwayatDetailScreen extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    const Center(
-                      child: FoodViewStarRow(rating: 5.0, size: 36),
+                    Center(
+                      child: FoodViewStarRow(
+                        rating: restaurant.averageRating,
+                        size: 36,
+                      ),
                     ),
                     const SizedBox(height: 16),
                     const Text(
@@ -799,10 +830,13 @@ class FoodViewSettingsScreen extends StatelessWidget {
             icon: Icons.notifications_active_outlined,
             label: 'Tes Push Notification',
             onTap: () {
+              final names =
+                  state.restaurants.take(2).map((r) => r.name).join(' & ');
               FirebaseHybridService.instance.triggerPushNotification(
                 title: 'FoodView Promo & Update',
-                body:
-                    'Warung Bu Atik & Black Canyon punya menu spesial hari ini!',
+                body: names.isEmpty
+                    ? 'Ada update menu terbaru hari ini.'
+                    : '$names punya menu spesial hari ini!',
               );
             },
           ),

@@ -220,6 +220,7 @@ class _UserSearchScreenState extends State<UserSearchScreen> {
                       category: r.category,
                       address: r.address,
                       imageAsset: r.imageAsset,
+                      rating: r.averageRating,
                       reviewerCount: r.reviewerCount,
                       onTap: () {
                         Navigator.of(context).push(
@@ -246,10 +247,13 @@ class _UserSearchScreenState extends State<UserSearchScreen> {
                       FoodViewFavoriteMenuDetailCard(
                         restaurantName: m.restaurantName,
                         restaurantCategory: m.restaurantCategory,
+                        ratingText: m.averageRating > 0
+                            ? m.averageRating.toStringAsFixed(1)
+                            : '',
                         menuName: m.name,
                         description: m.description,
                         price: m.price,
-                        imageAsset: m.imageAsset,
+                        imageAsset: m.networkImageUrl ?? m.imageAsset,
                         onTap: () {
                           Navigator.of(context).push(
                             MaterialPageRoute(

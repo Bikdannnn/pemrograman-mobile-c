@@ -102,21 +102,6 @@ class _UserAuthScreenState extends State<UserAuthScreen> with ValidationMixin {
     return true;
   }
 
-  void _fillDemoUser() {
-    setState(() {
-      _showValidationErrors = false;
-      _authError = null;
-      if (_isRegister) {
-        _nameController.text = 'Jason';
-        _usernameController.text = 'JasonUvUWW';
-        _emailController.text = 'jason.baru@gmail.com';
-      } else {
-        _emailController.text = 'jason271@gmail.com';
-      }
-      _passwordController.text = '12345678';
-    });
-  }
-
   Future<void> _submit() async {
     if (_isSubmitting) return;
     FocusScope.of(context).unfocus();
@@ -210,18 +195,7 @@ class _UserAuthScreenState extends State<UserAuthScreen> with ValidationMixin {
                               ),
                             ),
                           ),
-                          TextButton(
-                            onPressed: _isSubmitting ? null : _fillDemoUser,
-                            child: const Text(
-                              'Isi Demo',
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: Colors.white,
-                                decoration: TextDecoration.underline,
-                                decorationColor: Colors.white,
-                              ),
-                            ),
-                          ),
+                          const SizedBox(width: 48),
                         ],
                       ),
                     ),

@@ -1,11 +1,14 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/advanced_dart/api_state.dart';
 import '../../core/auth/authorization_policy.dart';
+import '../../core/network/foursquare_client.dart';
+import '../../core/network/restaurant_place_result.dart';
 import '../../core/repositories/foodview_aggregator_repository.dart';
 import '../../data/services/firebase_hybrid_service.dart';
 import '../../data/services/location_service.dart';
 import '../../data/services/open_culinary_api_service.dart';
-import '../../data/services/real_restaurant_menu_service.dart';
 
 enum AppActiveRole { user, pemilikRestoran }
 
@@ -30,23 +33,29 @@ class MenuModel {
 
   MenuModel({
     required this.id,
-    this.restaurantId = 'r_buatik',
+    this.restaurantId = '',
     required this.name,
     required this.price,
     required this.description,
     required this.imageAsset,
     this.networkImageUrl,
-    this.fileName = 'ayam-goreng-rica.jpg',
-    this.restaurantName = 'Warung Bu Atik',
-    this.restaurantCategory = 'Ayam, Aneka Nasi, Cepat Saji',
-    this.restaurantAddress = 'Jl. Samata, Borong Indah, Makassar',
-    this.reviewerCount = '4,1rb',
-    this.categoryTag = 'Nasi',
+    this.fileName = '',
+    this.restaurantName = '',
+    this.restaurantCategory = '',
+    this.restaurantAddress = '',
+    this.reviewerCount = '',
+    this.categoryTag = '',
     this.ingredients = const [],
-    this.calories = 420,
+    this.calories = 0,
     this.isFavorite = false,
     List<ReviewModel>? reviews,
   }) : reviews = reviews ?? [];
+
+  double get averageRating {
+    if (reviews.isEmpty) return 0;
+    return reviews.map((r) => r.rating).reduce((a, b) => a + b) /
+        reviews.length;
+  }
 }
 
 class RestaurantModel {
@@ -75,25 +84,30 @@ class RestaurantModel {
     required this.id,
     required this.name,
     required this.category,
-    this.categoryTags = const ['Nasi', 'Ayam'],
+    this.categoryTags = const [],
     required this.address,
-    this.latitude = -5.1636,
-    this.longitude = 119.4362,
-    this.hours = '08.00 - 22.30 WITA',
-    this.phone = '081231492034',
+    required this.latitude,
+    required this.longitude,
+    this.hours = '',
+    this.phone = '',
     required this.description,
     required this.imageAsset,
-    required this.galleryAssets,
-    this.reviewerCount = '3rb',
-    this.distanceTag = '1-2 km',
-    this.priceTag = 'Rp25.000 - Rp100.000',
+    this.galleryAssets = const [],
+    this.reviewerCount = '',
+    this.distanceTag = '',
+    this.priceTag = '',
     this.is24Hours = false,
-    this.userHistoryComment =
-        'Tempat makan paling nyaman, semua pelayan ramah dan makanannya enak-enak',
+    this.userHistoryComment = '',
     this.isFavorite = false,
     this.distanceFromUser,
     List<ReviewModel>? reviews,
   }) : reviews = reviews ?? [];
+
+  double get averageRating {
+    if (reviews.isEmpty) return 0;
+    return reviews.map((r) => r.rating).reduce((a, b) => a + b) /
+        reviews.length;
+  }
 }
 
 /// Model review yang siap Firebase (field opsional untuk Firestore)
@@ -109,7 +123,7 @@ class ReviewModel {
     required this.userName,
     required this.comment,
     required this.avatarAsset,
-    this.rating = 5.0,
+    this.rating = 0,
     this.firestoreId,
     this.createdAt,
   });
@@ -124,7 +138,7 @@ class OwnerNotificationModel {
   const OwnerNotificationModel({
     required this.menuName,
     required this.userName,
-    this.stars = 5,
+    this.stars = 0,
     required this.avatarAsset,
   });
 }
@@ -139,6 +153,7 @@ class FoodViewUiState extends ChangeNotifier {
   final FirebaseHybridService _firebaseService = FirebaseHybridService.instance;
   final FoodViewAggregatorRepository _aggregatorRepo = FoodViewAggregatorRepository();
   final LocationService _locationService = LocationService.instance;
+  final FoursquareClient _foursquareClient = FoursquareClient();
 
   FoodViewAggregatorRepository get aggregatorRepository => _aggregatorRepo;
 
@@ -154,27 +169,134 @@ class FoodViewUiState extends ChangeNotifier {
   double? get userLatitude => _userLatitude;
   double? get userLongitude => _userLongitude;
 
-  String get currentAreaName {
-    if (_userLatitude != null && _userLongitude != null) {
-      return LocationService.detectAreaName(_userLatitude!, _userLongitude!);
+  String _currentAreaName = 'Lokasi tidak terdeteksi';
+  String get currentAreaName => _currentAreaName;
+
+  static const String _manualLocationKey = 'foodview_manual_location';
+  bool _hasManualLocation = false;
+  bool get hasManualLocation => _hasManualLocation;
+
+  void _setLocation(double latitude, double longitude, String areaName) {
+    _userLatitude = latitude;
+    _userLongitude = longitude;
+    _currentAreaName = areaName;
+    _applyDistanceSorting();
+  }
+
+  Future<bool> _loadManualLocation() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_manualLocationKey);
+      if (raw == null || raw.isEmpty) return false;
+
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map<String, dynamic>) return false;
+
+      final latitude = (decoded['latitude'] as num?)?.toDouble();
+      final longitude = (decoded['longitude'] as num?)?.toDouble();
+      if (latitude == null || longitude == null) return false;
+
+      final name = (decoded['name'] as String?)?.trim() ?? '';
+      _hasManualLocation = true;
+      _setLocation(
+        latitude,
+        longitude,
+        name.isEmpty ? 'Lokasi pilihan' : name,
+      );
+      notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
     }
-    return 'Samata, Somba Opu';
+  }
+
+  /// Menyimpan lokasi pilihan pengguna dan memuat ulang data di sekitarnya.
+  Future<void> setManualLocation(
+    double latitude,
+    double longitude,
+    String name,
+  ) async {
+    _hasManualLocation = true;
+    _setLocation(
+      latitude,
+      longitude,
+      name.trim().isEmpty ? 'Lokasi pilihan' : name.trim(),
+    );
+    notifyListeners();
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _manualLocationKey,
+        jsonEncode({
+          'latitude': latitude,
+          'longitude': longitude,
+          'name': name.trim(),
+        }),
+      );
+    } catch (_) {}
+
+    _aggregatorRepo.clearCache();
+    await fetchAggregatedMultiApiData();
+  }
+
+  /// Menghapus lokasi pilihan dan kembali ke deteksi otomatis.
+  Future<void> clearManualLocation() async {
+    _hasManualLocation = false;
+    _currentAreaName = 'Lokasi tidak terdeteksi';
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_manualLocationKey);
+    } catch (_) {}
+    notifyListeners();
+    await refreshLocation();
+    _aggregatorRepo.clearCache();
+    await fetchAggregatedMultiApiData();
+  }
+
+  Future<void> _resolveAreaName() async {
+    if (_userLatitude == null || _userLongitude == null) return;
+    final name = await _openApiService.reverseGeocodeArea(
+      _userLatitude!,
+      _userLongitude!,
+    );
+    _currentAreaName = name ?? 'Lokasi terdeteksi (GPS)';
+    notifyListeners();
+  }
+
+  /// Mencoba ulang deteksi lokasi. Dipakai saat pengguna menarik layar.
+  Future<void> refreshLocation() async {
+    if (_hasManualLocation) return;
+
+    final position = await _locationService.getCurrentPosition();
+    if (position != null) {
+      _setLocation(
+        position.latitude,
+        position.longitude,
+        'Mendeteksi lokasi...',
+      );
+      _aggregatorRepo.clearCache();
+      notifyListeners();
+      await _resolveAreaName();
+      return;
+    }
+
+    final approximate = await _locationService.getApproximateLocation();
+    if (approximate != null) {
+      _setLocation(
+        approximate.latitude,
+        approximate.longitude,
+        approximate.areaName.isNotEmpty
+            ? '${approximate.areaName} (perkiraan)'
+            : 'Lokasi perkiraan',
+      );
+      _aggregatorRepo.clearCache();
+      notifyListeners();
+    }
   }
 
   FoodViewUiState() {
-    _initInitialData();
     _initializeServices();
-  }
-
-  void _initInitialData() {
-    _userLatitude = -5.2035;
-    _userLongitude = 119.4932;
-    restaurants = _aggregatorRepo.getInitialCuratedRestaurants(
-      latitude: _userLatitude,
-      longitude: _userLongitude,
-    );
-    menus = RealRestaurantMenuService.getAllRealMenus();
-    _applyDistanceSorting();
   }
 
   void _applyDistanceSorting() {
@@ -206,19 +328,43 @@ class FoodViewUiState extends ChangeNotifier {
       notifyListeners();
     }
 
-    // Dapatkan lokasi pengguna terlebih dahulu (GPS atau fallback)
-    final position = await _locationService.getCurrentPosition();
-    if (position != null) {
-      _userLatitude = position.latitude;
-      _userLongitude = position.longitude;
-      _applyDistanceSorting();
-      notifyListeners();
+    // Lokasi pilihan pengguna menang atas deteksi otomatis.
+    final hasManualLocation = await _loadManualLocation();
+
+    // Dapatkan lokasi pengguna: GPS dulu, lalu perkiraan dari alamat IP.
+    var needsAreaName = false;
+    if (!hasManualLocation) {
+      final position = await _locationService.getCurrentPosition();
+      if (position != null) {
+        _setLocation(
+          position.latitude,
+          position.longitude,
+          'Mendeteksi lokasi...',
+        );
+        needsAreaName = true;
+        notifyListeners();
+      } else {
+        final approximate = await _locationService.getApproximateLocation();
+        if (approximate != null) {
+          _setLocation(
+            approximate.latitude,
+            approximate.longitude,
+            approximate.areaName.isNotEmpty
+                ? approximate.areaName
+                : 'Lokasi perkiraan',
+          );
+          _aggregatorRepo.clearCache();
+          notifyListeners();
+        }
+      }
     }
 
     await Future.wait([
       loadOpenApiDishes(),
       loadWeatherRecommendation(),
       fetchAggregatedMultiApiData(),
+      _loadFirestoreRestaurants(),
+      if (needsAreaName) _resolveAreaName(),
     ]);
   }
 
@@ -279,6 +425,182 @@ class FoodViewUiState extends ChangeNotifier {
     }
   }
 
+  /// Mencari restoran dari Foursquare dan OpenStreetMap untuk mengisi formulir.
+  Future<List<RestaurantPlaceResult>> searchRestaurantPlaces(
+    String query,
+  ) async {
+    final cleanQuery = query.trim();
+    if (cleanQuery.isEmpty) return const [];
+
+    final results = <RestaurantPlaceResult>[];
+
+    final venues = await _foursquareClient.searchVenues(
+      query: cleanQuery,
+      latitude: _userLatitude,
+      longitude: _userLongitude,
+      limit: 5,
+    );
+    for (final venue in venues) {
+      results.add(
+        RestaurantPlaceResult(
+          name: venue.name,
+          address: venue.formattedAddress,
+          category: venue.categoryName,
+          hours: venue.hours ?? '',
+          imageUrl: venue.photoUrl ?? '',
+          latitude: venue.latitude,
+          longitude: venue.longitude,
+          source: 'Foursquare',
+        ),
+      );
+    }
+
+    final osmResults = await _openApiService.searchAddressOnOsm(cleanQuery);
+    for (final place in osmResults) {
+      final name = place.displayName.split(',').first.trim();
+      results.add(
+        RestaurantPlaceResult(
+          name: name,
+          address: place.displayName,
+          latitude: place.latitude,
+          longitude: place.longitude,
+          source: 'OpenStreetMap',
+        ),
+      );
+    }
+
+    return results;
+  }
+
+  /// Menyimpan entri restoran milik pemilik yang sedang aktif.
+  /// Data selalu masuk ke state; Firestore diisi bila terhubung.
+  Future<({bool saved, bool synced})> saveOwnerRestaurant({
+    required String name,
+    required String category,
+    required String address,
+    required double latitude,
+    required double longitude,
+    required String hours,
+    required String phone,
+    required String description,
+    required String imageUrl,
+  }) async {
+    if (!hasPermission(AppPermission.manageMenus)) {
+      lastAuthorizationError =
+          AuthorizationPolicy.deniedMessage(AppPermission.manageMenus);
+      notifyListeners();
+      return (saved: false, synced: false);
+    }
+
+    final restaurantId = activeOwnerRestaurantId.isNotEmpty
+        ? activeOwnerRestaurantId
+        : 'r_owner_${DateTime.now().millisecondsSinceEpoch}';
+
+    final restaurant = RestaurantModel(
+      id: restaurantId,
+      name: name,
+      category: category,
+      address: address,
+      latitude: latitude,
+      longitude: longitude,
+      hours: hours,
+      phone: phone,
+      description: description,
+      imageAsset: imageUrl,
+      galleryAssets: imageUrl.isEmpty ? const [] : [imageUrl],
+    );
+
+    final index = restaurants.indexWhere((r) => r.id == restaurantId);
+    if (index >= 0) {
+      restaurants[index] = restaurant;
+    } else {
+      restaurants.add(restaurant);
+    }
+
+    ownerRestaurantName = name;
+    ownerRestaurantAddress = address;
+    ownerRestaurantBio = description;
+    if (phone.isNotEmpty) ownerPhone = phone;
+    _applyDistanceSorting();
+    notifyListeners();
+
+    final profile = _activeProfile;
+    if (profile != null) {
+      final updated = profile.copyWith(
+        restaurantId: restaurantId,
+        restaurantName: name,
+        restaurantAddress: address,
+        phone: phone.isNotEmpty ? phone : profile.phone,
+      );
+      _activeProfile = updated;
+      await _firebaseService.persistProfile(updated);
+    }
+
+    final synced = await _firebaseService.saveRestaurantToFirestore(
+      restaurantId: restaurantId,
+      ownerUid: profile?.uid ?? '',
+      name: name,
+      category: category,
+      address: address,
+      latitude: latitude,
+      longitude: longitude,
+      hours: hours,
+      phone: phone,
+      description: description,
+      imageUrl: imageUrl,
+    );
+
+    return (saved: true, synced: synced);
+  }
+
+  /// Menggabungkan entri restoran dari Firestore ke daftar restoran lokal.
+  Future<void> _loadFirestoreRestaurants() async {
+    final docs = await _firebaseService.fetchRestaurantsFromFirestore();
+    if (docs.isEmpty) return;
+
+    for (final doc in docs) {
+      final id = (doc['id'] ?? '').toString();
+      final name = (doc['name'] ?? '').toString();
+      final latitude = (doc['latitude'] as num?)?.toDouble();
+      final longitude = (doc['longitude'] as num?)?.toDouble();
+      if (id.isEmpty || name.isEmpty || latitude == null || longitude == null) {
+        continue;
+      }
+
+      final imageUrl = (doc['imageUrl'] ?? '').toString();
+      final restaurant = RestaurantModel(
+        id: id,
+        name: name,
+        category: (doc['category'] ?? '').toString(),
+        address: (doc['address'] ?? '').toString(),
+        latitude: latitude,
+        longitude: longitude,
+        hours: (doc['hours'] ?? '').toString(),
+        phone: (doc['phone'] ?? '').toString(),
+        description: (doc['description'] ?? '').toString(),
+        imageAsset: imageUrl,
+        galleryAssets: imageUrl.isEmpty ? const [] : [imageUrl],
+      );
+
+      final index = restaurants.indexWhere((r) => r.id == id);
+      if (index >= 0) {
+        restaurants[index] = restaurant;
+      } else {
+        restaurants.add(restaurant);
+      }
+
+      if (id == activeOwnerRestaurantId) {
+        ownerRestaurantName = restaurant.name;
+        ownerRestaurantAddress = restaurant.address;
+        ownerRestaurantBio = restaurant.description;
+        if (restaurant.phone.isNotEmpty) ownerPhone = restaurant.phone;
+      }
+    }
+
+    _applyDistanceSorting();
+    notifyListeners();
+  }
+
   AppActiveRole _activeRole = AppActiveRole.user;
   AppActiveRole get activeRole => _activeRole;
 
@@ -300,7 +622,7 @@ class FoodViewUiState extends ChangeNotifier {
   String get activeOwnerRestaurantId =>
       (_activeProfile != null && _activeProfile!.restaurantId.isNotEmpty)
           ? _activeProfile!.restaurantId
-          : 'r_buatik';
+          : '';
 
   String? lastAuthorizationError;
 
@@ -316,18 +638,28 @@ class FoodViewUiState extends ChangeNotifier {
     );
   }
 
-  String userDisplayName = 'Gibran Nur Saleh';
-  String userHandle = '@gibnurshl';
+  String userDisplayName = '';
+  String userHandle = '';
   String userEmail = '';
-  String ownerFullName = 'Atik Rosdalinah';
+  String ownerFullName = '';
   String ownerEmail = '';
-  String ownerPhone = '081234152673';
-  String ownerLegalFileName = 'surat-legalitas-wrg-bu-atik.jpg';
-  String ownerRestaurantName = 'Warung Bu Atik';
-  String ownerRestaurantAddress = 'Jl. Samata, Borong Indah, Makassar';
-  String ownerRestaurantBio =
-      'Warung Bu Atik adalah tempat makan khas rumahan yang menyajikan cita rasa autentik Nusantara, '
-      'dengan spesialisasi masakan ayam. Didirikan dengan semangat menjaga warisan kuliner Indonesia...';
+  String ownerPhone = '';
+  String ownerLegalFileName = '';
+  String ownerRestaurantName = '';
+  String ownerRestaurantAddress = '';
+  String ownerRestaurantBio = '';
+
+  int get userReviewCount {
+    if (userDisplayName.isEmpty) return 0;
+    var count = 0;
+    for (final r in restaurants) {
+      count += r.reviews.where((rev) => rev.userName == userDisplayName).length;
+    }
+    for (final m in menus) {
+      count += m.reviews.where((rev) => rev.userName == userDisplayName).length;
+    }
+    return count;
+  }
 
   void _applyAuthProfile(AuthAccountProfile profile) {
     _activeProfile = profile;
@@ -348,22 +680,6 @@ class FoodViewUiState extends ChangeNotifier {
       }
       if (profile.legalFileName.isNotEmpty) {
         ownerLegalFileName = profile.legalFileName;
-      }
-      if (profile.restaurantId.isNotEmpty &&
-          !restaurants.any((r) => r.id == profile.restaurantId)) {
-        restaurants.insert(
-          0,
-          RestaurantModel(
-            id: profile.restaurantId,
-            name: ownerRestaurantName,
-            category: 'Kuliner Nusantara',
-            address: ownerRestaurantAddress,
-            description:
-                '$ownerRestaurantName berlokasi di $ownerRestaurantAddress.',
-            imageAsset: 'assets/images/u_pm_12.png',
-            galleryAssets: const ['assets/images/u_pm_12.png'],
-          ),
-        );
       }
     } else {
       _isUserLoggedIn = true;
@@ -483,6 +799,8 @@ class FoodViewUiState extends ChangeNotifier {
     _isUserLoggedIn = false;
     _isOwnerLoggedIn = false;
     userEmail = '';
+    userDisplayName = '';
+    userHandle = '';
     ownerEmail = '';
     _activeRole = AppActiveRole.user;
     lastAuthorizationError = null;
@@ -552,76 +870,29 @@ class FoodViewUiState extends ChangeNotifier {
     _isOwnerLoggedIn = false;
     _isUserLoggedIn = false;
     ownerEmail = '';
+    ownerFullName = '';
+    ownerPhone = '';
+    ownerLegalFileName = '';
+    ownerRestaurantName = '';
+    ownerRestaurantAddress = '';
+    ownerRestaurantBio = '';
     userEmail = '';
     _activeRole = AppActiveRole.user;
     lastAuthorizationError = null;
     notifyListeners();
   }
 
-  // Banner Carousel di Beranda User (3 foto persis dari USER.svg)
-  final List<String> homeBannerAssets = const [
-    'assets/images/u_us_9.png',
-    'assets/images/u_us_10.png',
-    'assets/images/u_us_13.png',
-  ];
-
   // Data restoran dan menu dimuat secara dinamis dari API (tidak ada dummy lagi)
   List<MenuModel> menus = [];
   List<RestaurantModel> restaurants = [];
 
-  /// Mengambil daftar menu nyata autentik spesifik untuk masing-masing restoran.
+  /// Mengambil daftar menu milik restoran tertentu berdasarkan `restaurantId`.
   List<MenuModel> getMenusForRestaurant(RestaurantModel restaurant) {
-    // 1. Cocokkan dari list menus berdasarkan restaurantId atau kemiripan nama resto
-    final matched = menus.where((m) {
-      if (m.restaurantId == restaurant.id) return true;
-      if (restaurant.id == 'fsq_makassar_01' && m.restaurantId == 'r_buatik') return true;
-      final rName = restaurant.name.toLowerCase();
-      final mResto = m.restaurantName.toLowerCase();
-      if (rName.contains('atik') && mResto.contains('atik')) return true;
-      if (rName.contains('bebek') && mResto.contains('bebek')) return true;
-      if (rName.contains('mie titi') && mResto.contains('mie titi')) return true;
-      if (rName.contains('konro') && mResto.contains('konro')) return true;
-      if (rName.contains('coto') && mResto.contains('coto')) return true;
-      if (rName.contains('nelayan') && mResto.contains('nelayan')) return true;
-      if (rName.contains('black canyon') && mResto.contains('black canyon')) return true;
-      return false;
-    }).toList();
-    if (matched.isNotEmpty) return matched;
-
-    // 2. Ambil langsung dari RealRestaurantMenuService
-    final fromService = RealRestaurantMenuService.getMenusForRestaurantId(restaurant.id);
-    if (fromService.isNotEmpty) return fromService;
-
-    return menus.take(6).toList();
+    return menus.where((m) => m.restaurantId == restaurant.id).toList();
   }
 
-  // Daftar Notifikasi Pemilik Restoran
-  final List<OwnerNotificationModel> ownerNotifications = [
-    const OwnerNotificationModel(
-      menuName: 'Ayam Goreng Sambal Matah',
-      userName: 'Gibran Nur Saleh',
-      stars: 5,
-      avatarAsset: 'assets/images/u_pm_0.png',
-    ),
-    const OwnerNotificationModel(
-      menuName: 'Nasi Goreng Jakarta',
-      userName: 'R03L0v1s900D',
-      stars: 5,
-      avatarAsset: 'assets/images/u_pm_7.png',
-    ),
-    const OwnerNotificationModel(
-      menuName: 'Kwetiau Goreng',
-      userName: 'Jungkuk99Gamerzx',
-      stars: 5,
-      avatarAsset: 'assets/images/u_pm_4.png',
-    ),
-    const OwnerNotificationModel(
-      menuName: 'Capcay Kuah',
-      userName: 'Gymbro1234567',
-      stars: 5,
-      avatarAsset: 'assets/images/u_pm_8.png',
-    ),
-  ];
+  // Notifikasi Pemilik Restoran diisi dari ulasan yang masuk.
+  final List<OwnerNotificationModel> ownerNotifications = [];
 
   bool toggleRestaurantFavorite(String restaurantId) {
     if (!hasPermission(AppPermission.toggleFavorite)) {
@@ -672,7 +943,7 @@ class FoodViewUiState extends ChangeNotifier {
             ReviewModel(
               userName: userDisplayName,
               comment: comment,
-              avatarAsset: 'assets/images/u_pm_0.png',
+              avatarAsset: '',
               rating: stars.toDouble(),
               createdAt: DateTime.now(),
             ),
@@ -683,7 +954,7 @@ class FoodViewUiState extends ChangeNotifier {
           menuName: restaurants[idx].name,
           userName: userDisplayName,
           stars: stars,
-          avatarAsset: 'assets/images/u_pm_0.png',
+          avatarAsset: '',
         ),
       );
       _firebaseService.syncReviewToFirestore(
@@ -718,7 +989,7 @@ class FoodViewUiState extends ChangeNotifier {
             ReviewModel(
               userName: userDisplayName,
               comment: comment,
-              avatarAsset: 'assets/images/u_pm_0.png',
+              avatarAsset: '',
               rating: stars.toDouble(),
               createdAt: DateTime.now(),
             ),
@@ -729,7 +1000,7 @@ class FoodViewUiState extends ChangeNotifier {
           menuName: menus[idx].name,
           userName: userDisplayName,
           stars: stars,
-          avatarAsset: 'assets/images/u_pm_0.png',
+          avatarAsset: '',
         ),
       );
       _firebaseService.syncReviewToFirestore(
@@ -749,59 +1020,15 @@ class FoodViewUiState extends ChangeNotifier {
     return false;
   }
 
-  /// Konversi hidangan dari Open-Source API menjadi `MenuModel` agar dapat dibuka
-  /// di halaman Detail Menu maupun diimport ke daftar menu Pemilik Restoran!
-  MenuModel convertOpenApiDishToMenuModel(OpenApiDishModel apiDish) {
-    final existing = menus.where((m) => m.id == 'api_${apiDish.id}');
-    if (existing.isNotEmpty) return existing.first;
-
-    final fallbackAsset = switch (apiDish.category.toLowerCase()) {
-      final c when c.contains('dessert') || c.contains('snack') =>
-        'assets/images/u_us_12.png',
-      final c when c.contains('seafood') => 'assets/images/u_pm_19.png',
-      final c when c.contains('pasta') || c.contains('noodle') =>
-        'assets/images/u_pm_16.png',
-      _ => 'assets/images/u_pm_18.png',
-    };
-
-    final created = MenuModel(
-      id: 'api_${apiDish.id}',
-      restaurantId: 'r_buatik',
-      name: apiDish.name,
-      price: apiDish.estimatedPrice,
-      description: apiDish.instructions.isNotEmpty
-          ? apiDish.instructions
-          : 'Hidangan populer ${apiDish.areaOrCuisine} (${apiDish.caloriesPerServing} kkal • ${apiDish.prepTimeMinutes} menit).',
-      imageAsset: fallbackAsset,
-      networkImageUrl: apiDish.imageUrl.isNotEmpty ? apiDish.imageUrl : null,
-      restaurantName: 'Katalog Kuliner Open API (${apiDish.areaOrCuisine})',
-      restaurantCategory: '${apiDish.category} • ${apiDish.caloriesPerServing} kkal',
-      ingredients: apiDish.ingredients,
-      calories: apiDish.caloriesPerServing,
-      reviewerCount: '${apiDish.reviewCount}',
-      reviews: [
-        ReviewModel(
-          userName: 'FoodView OpenAPI Explorer',
-          comment:
-              'Hidangan khas ${apiDish.areaOrCuisine} dengan bahan utama: ${apiDish.ingredients.take(4).join(", ")}.',
-          avatarAsset: 'assets/images/u_pm_0.png',
-          rating: apiDish.rating,
-        ),
-      ],
-    );
-    menus.add(created);
-    return created;
-  }
-
   bool addOwnerMenu({
     required String name,
     required String price,
     required String description,
-    String imageAsset = 'assets/images/u_pm_18.png',
+    String imageAsset = '',
     String? networkImageUrl,
-    String fileName = 'ayam-goreng-rica.jpg',
+    String fileName = '',
     List<String> ingredients = const [],
-    int calories = 420,
+    int calories = 0,
   }) {
     final ownerRestoId = activeOwnerRestaurantId;
     if (!hasPermission(AppPermission.manageMenus) ||

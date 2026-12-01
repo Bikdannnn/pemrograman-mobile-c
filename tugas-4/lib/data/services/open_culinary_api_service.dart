@@ -24,11 +24,11 @@ class OpenApiDishModel {
     required this.imageUrl,
     required this.instructions,
     required this.ingredients,
-    this.caloriesPerServing = 420,
-    this.prepTimeMinutes = 20,
-    this.rating = 4.9,
-    this.reviewCount = 128,
-    this.estimatedPrice = 'Rp35.000',
+    this.caloriesPerServing = 0,
+    this.prepTimeMinutes = 0,
+    this.rating = 0,
+    this.reviewCount = 0,
+    this.estimatedPrice = '',
   });
 
   /// Deserialisasi menggunakan Dart 3 Map Pattern Matching dari DummyJSON Recipes API
@@ -36,14 +36,14 @@ class OpenApiDishModel {
     final id = switch (json['id']) {
       final int i => 'recipe_$i',
       final String s => s,
-      _ => 'recipe_0',
+      _ => '',
     };
-    final name = (json['name'] as String?) ?? 'Menu Spesial';
-    final cuisine = (json['cuisine'] as String?) ?? 'Internasional';
+    final name = (json['name'] as String?) ?? '';
+    final cuisine = (json['cuisine'] as String?) ?? '';
     final mealTypes = (json['mealType'] as List<dynamic>?)
             ?.map((e) => e.toString())
             .toList() ??
-        const ['Main Course'];
+        const [];
     final ingredients = (json['ingredients'] as List<dynamic>?)
             ?.map((e) => e.toString())
             .toList() ??
@@ -52,25 +52,27 @@ class OpenApiDishModel {
             ?.map((e) => e.toString())
             .toList() ??
         const [];
-    final calories = (json['caloriesPerServing'] as num?)?.toInt() ?? 380;
-    final prep = (json['prepTimeMinutes'] as num?)?.toInt() ?? 20;
-    final rating = (json['rating'] as num?)?.toDouble() ?? 4.8;
-    final reviews = (json['reviewCount'] as num?)?.toInt() ?? 95;
-    final priceNum = ((calories.clamp(200, 800) ~/ 10) * 1000);
+    final calories = (json['caloriesPerServing'] as num?)?.toInt();
+    final prep = (json['prepTimeMinutes'] as num?)?.toInt() ?? 0;
+    final rating = (json['rating'] as num?)?.toDouble() ?? 0;
+    final reviews = (json['reviewCount'] as num?)?.toInt() ?? 0;
+    final estimatedPrice = calories == null
+        ? ''
+        : 'Rp${_formatThousands((calories.clamp(200, 800) ~/ 10) * 1000)}';
 
     return OpenApiDishModel(
       id: id,
       name: name,
-      category: mealTypes.first,
+      category: mealTypes.isNotEmpty ? mealTypes.first : '',
       areaOrCuisine: cuisine,
       imageUrl: (json['image'] as String?) ?? '',
       instructions: instructionsList.join(' '),
       ingredients: ingredients,
-      caloriesPerServing: calories,
+      caloriesPerServing: calories ?? 0,
       prepTimeMinutes: prep,
       rating: rating,
       reviewCount: reviews,
-      estimatedPrice: 'Rp${_formatThousands(priceNum)}',
+      estimatedPrice: estimatedPrice,
     );
   }
 
@@ -86,18 +88,18 @@ class OpenApiDishModel {
     }
 
     return OpenApiDishModel(
-      id: (json['idMeal'] as String?) ?? 'meal_0',
-      name: (json['strMeal'] as String?) ?? 'Hidangan Spesial',
-      category: (json['strCategory'] as String?) ?? 'Kuliner',
-      areaOrCuisine: (json['strArea'] as String?) ?? 'Nusantara',
+      id: (json['idMeal'] as String?) ?? '',
+      name: (json['strMeal'] as String?) ?? '',
+      category: (json['strCategory'] as String?) ?? '',
+      areaOrCuisine: (json['strArea'] as String?) ?? '',
       imageUrl: (json['strMealThumb'] as String?) ?? '',
       instructions: (json['strInstructions'] as String?) ?? '',
       ingredients: ingredients,
-      caloriesPerServing: 450,
-      prepTimeMinutes: 25,
-      rating: 4.9,
-      reviewCount: 210,
-      estimatedPrice: 'Rp32.000',
+      caloriesPerServing: 0,
+      prepTimeMinutes: 0,
+      rating: 0,
+      reviewCount: 0,
+      estimatedPrice: '',
     );
   }
 
@@ -190,13 +192,13 @@ class OpenCulinaryApiService {
             .toList();
       }
     } catch (_) {
-      // Gunakan fallback lokal jika perangkat sedang offline
+      // Tidak ada data dari API
     }
-    return _offlineFallbackDishes;
+    return const [];
   }
 
   /// Mengambil cuaca Makassar saat ini dari Open-Meteo API untuk rekomendasi kuliner cerdas.
-  Future<CulinaryWeatherContext> fetchMakassarCulinaryWeather() async {
+  Future<CulinaryWeatherContext?> fetchMakassarCulinaryWeather() async {
     try {
       final uri = Uri.parse(
         'https://api.open-meteo.com/v1/forecast'
@@ -208,8 +210,9 @@ class OpenCulinaryApiService {
       if (response.statusCode == 200) {
         final data = json.decode(response.body) as Map<String, dynamic>;
         final current = data['current'] as Map<String, dynamic>? ?? {};
-        final temp = (current['temperature_2m'] as num?)?.toDouble() ?? 30.0;
-        final code = (current['weather_code'] as num?)?.toInt() ?? 1;
+        final temp = (current['temperature_2m'] as num?)?.toDouble();
+        final code = (current['weather_code'] as num?)?.toInt();
+        if (temp == null || code == null) return null;
 
         return switch (code) {
           >= 51 => CulinaryWeatherContext(
@@ -239,16 +242,9 @@ class OpenCulinaryApiService {
         };
       }
     } catch (_) {
-      // Fallback jika offline
+      // Tidak ada data cuaca dari API
     }
-    return const CulinaryWeatherContext(
-      temperatureC: 29.5,
-      weatherCode: 1,
-      conditionLabel: 'Makassar • 29.5°C',
-      culinaryTip:
-          'Rekomendasi hari ini: Cicipi Ayam Goreng Rica & aneka kuliner favorit Makassar!',
-      recommendedCategory: 'Ayam',
-    );
+    return null;
   }
 
   /// Mencari koordinat alamat restoran menggunakan OpenStreetMap Nominatim API.
@@ -257,7 +253,7 @@ class OpenCulinaryApiService {
     try {
       final uri = Uri.parse(
         'https://nominatim.openstreetmap.org/search'
-        '?q=${Uri.encodeComponent("${query.trim()} Makassar")}'
+        '?q=${Uri.encodeComponent(query.trim())}'
         '&format=json&limit=4',
       );
       final response = await _client.get(
@@ -267,56 +263,72 @@ class OpenCulinaryApiService {
 
       if (response.statusCode == 200) {
         final list = json.decode(response.body) as List<dynamic>;
-        return list.whereType<Map<String, dynamic>>().map((item) {
-          return OsmPlaceResult(
-            displayName: (item['display_name'] as String?) ?? query,
-            latitude:
-                double.tryParse(item['lat']?.toString() ?? '') ?? -5.1486,
-            longitude:
-                double.tryParse(item['lon']?.toString() ?? '') ?? 119.4319,
+        final results = <OsmPlaceResult>[];
+        for (final item in list.whereType<Map<String, dynamic>>()) {
+          final latitude = double.tryParse(item['lat']?.toString() ?? '');
+          final longitude = double.tryParse(item['lon']?.toString() ?? '');
+          if (latitude == null || longitude == null) continue;
+          results.add(
+            OsmPlaceResult(
+              displayName: (item['display_name'] as String?) ?? query,
+              latitude: latitude,
+              longitude: longitude,
+            ),
           );
-        }).toList();
+        }
+        return results;
       }
     } catch (_) {}
-    return const [
-      OsmPlaceResult(
-        displayName: 'Jl. Samata, Borong Indah, Gowa/Makassar',
-        latitude: -5.2035,
-        longitude: 119.4932,
-      ),
-    ];
+    return const [];
   }
 
-  static const List<OpenApiDishModel> _offlineFallbackDishes = [
-    OpenApiDishModel(
-      id: 'fallback_1',
-      name: 'Chicken Teriyaki Rice Bowl',
-      category: 'Nasi',
-      areaOrCuisine: 'Asian',
-      imageUrl: '',
-      instructions:
-          'Ayam panggang saus teriyaki manis gurih disajikan di atas nasi hangat dengan taburan wijen.',
-      ingredients: ['Dada Ayam', 'Saus Teriyaki', 'Nasi Putih', 'Wijen', 'Brokoli'],
-      caloriesPerServing: 460,
-      prepTimeMinutes: 20,
-      rating: 4.9,
-      reviewCount: 340,
-      estimatedPrice: 'Rp35.000',
-    ),
-    OpenApiDishModel(
-      id: 'fallback_2',
-      name: 'Spicy Garlic Butter Shrimp',
-      category: 'Seafood',
-      areaOrCuisine: 'Mediterranean',
-      imageUrl: '',
-      instructions:
-          'Udang segar dimasak dengan mentega bawang putih, cabai merah, dan perasan lemon.',
-      ingredients: ['Udang Segar', 'Mentega', 'Bawang Putih', 'Lemon', 'Cabai'],
-      caloriesPerServing: 390,
-      prepTimeMinutes: 15,
-      rating: 4.8,
-      reviewCount: 215,
-      estimatedPrice: 'Rp55.000',
-    ),
-  ];
+  /// Mengubah koordinat GPS menjadi nama wilayah nyata dengan Nominatim
+  /// reverse geocoding. Mengembalikan `null` jika API gagal.
+  Future<String?> reverseGeocodeArea(
+    double latitude,
+    double longitude,
+  ) async {
+    try {
+      final uri = Uri.parse(
+        'https://nominatim.openstreetmap.org/reverse'
+        '?lat=$latitude&lon=$longitude'
+        '&format=json&zoom=14&addressdetails=1',
+      );
+      final response = await _client.get(
+        uri,
+        headers: const {'User-Agent': 'FoodViewMobileApp/1.0'},
+      ).timeout(const Duration(seconds: 7));
+
+      if (response.statusCode != 200) return null;
+
+      final data = json.decode(response.body) as Map<String, dynamic>;
+      final address = (data['address'] as Map<String, dynamic>?) ?? {};
+
+      String? pick(List<String> keys) {
+        for (final key in keys) {
+          final value = (address[key] as String?)?.trim();
+          if (value != null && value.isNotEmpty) return value;
+        }
+        return null;
+      }
+
+      final area = pick(const [
+        'city_district',
+        'district',
+        'suburb',
+        'village',
+        'neighbourhood',
+        'town',
+        'municipality',
+      ]);
+      final city = pick(const ['county', 'city', 'state']);
+
+      if (area != null && city != null && area != city) {
+        return '$area, $city';
+      }
+      return area ?? city;
+    } catch (_) {
+      return null;
+    }
+  }
 }

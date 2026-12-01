@@ -45,5 +45,7 @@
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>FoodView memakai lokasi Anda untuk menampilkan restoran terdekat.</string>
 </dict>
 </plist>

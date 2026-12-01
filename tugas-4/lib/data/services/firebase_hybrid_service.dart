@@ -52,6 +52,32 @@ class AuthAccountProfile {
 
   bool get isOwner => role == 'owner';
 
+  AuthAccountProfile copyWith({
+    String? uid,
+    String? email,
+    String? role,
+    String? name,
+    String? username,
+    String? phone,
+    String? restaurantId,
+    String? restaurantName,
+    String? restaurantAddress,
+    String? legalFileName,
+  }) {
+    return AuthAccountProfile(
+      uid: uid ?? this.uid,
+      email: email ?? this.email,
+      role: role ?? this.role,
+      name: name ?? this.name,
+      username: username ?? this.username,
+      phone: phone ?? this.phone,
+      restaurantId: restaurantId ?? this.restaurantId,
+      restaurantName: restaurantName ?? this.restaurantName,
+      restaurantAddress: restaurantAddress ?? this.restaurantAddress,
+      legalFileName: legalFileName ?? this.legalFileName,
+    );
+  }
+
   Map<String, dynamic> toJson() => {
         'uid': uid,
         'email': email,
@@ -71,9 +97,7 @@ class AuthAccountProfile {
     final uid = (json['uid'] ?? '').toString();
     final resolvedRestaurantId = rawRestaurantId.isNotEmpty
         ? rawRestaurantId
-        : (role == 'owner'
-            ? (uid == 'local_owner_demo' ? 'r_buatik' : 'r_owner_$uid')
-            : '');
+        : (role == 'owner' ? 'r_owner_$uid' : '');
     return AuthAccountProfile(
       uid: uid,
       email: (json['email'] ?? '').toString(),
@@ -170,8 +194,6 @@ class FirebaseHybridService {
   }
 
   Future<void> _performInitialize() async {
-    await _ensureSeedLocalAccounts();
-
     try {
       if (Firebase.apps.isEmpty) {
         if (_hasValidFirebaseOptions()) {
@@ -227,53 +249,6 @@ class FirebaseHybridService {
       });
     } catch (e) {
       debugPrint('FCM tidak aktif pada platform ini: $e');
-    }
-  }
-
-  /// Seed akun demo default agar tombol "Isi Demo" dapat langsung diuji untuk Login
-  Future<void> _ensureSeedLocalAccounts() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final accounts = await _readLocalAccounts(prefs);
-      bool changed = false;
-
-      if (!accounts.containsKey('jason271@gmail.com')) {
-        accounts['jason271@gmail.com'] = {
-          'password': PasswordHasher.hash('12345678'),
-          'profile': const AuthAccountProfile(
-            uid: 'local_user_demo',
-            email: 'jason271@gmail.com',
-            role: 'user',
-            name: 'Jason',
-            username: '@JasonUvUWW',
-          ).toJson(),
-        };
-        changed = true;
-      }
-
-      if (!accounts.containsKey('buatikwar@gmail.com')) {
-        accounts['buatikwar@gmail.com'] = {
-          'password': PasswordHasher.hash('12345678'),
-          'profile': const AuthAccountProfile(
-            uid: 'local_owner_demo',
-            email: 'buatikwar@gmail.com',
-            role: 'owner',
-            name: 'Atik Rosdalinah',
-            phone: '081234152673',
-            restaurantId: 'r_buatik',
-            restaurantName: 'Warung Bu Atik',
-            restaurantAddress: 'Jl. Samata, Borong Indah, Makassar',
-            legalFileName: 'surat-legalitas-wrg-bu-atik.jpg',
-          ).toJson(),
-        };
-        changed = true;
-      }
-
-      if (changed) {
-        await prefs.setString(_localAccountsKey, jsonEncode(accounts));
-      }
-    } catch (e) {
-      debugPrint('Gagal inisialisasi akun demo lokal: $e');
     }
   }
 
@@ -363,9 +338,10 @@ class FirebaseHybridService {
             uid: fbUser.uid,
             email: fbUser.email ?? '',
             role: 'user',
-            name: fbUser.displayName ??
-                (fbUser.email?.split('@').first ?? 'Pengguna FoodView'),
-            username: '@${fbUser.email?.split('@').first ?? 'foodview'}',
+            name: fbUser.displayName ?? (fbUser.email?.split('@').first ?? ''),
+            username: fbUser.email == null || fbUser.email!.isEmpty
+                ? ''
+                : '@${fbUser.email!.split('@').first}',
           );
           await _saveActiveSession(fallbackProfile);
           return fallbackProfile;
@@ -775,5 +751,94 @@ class FirebaseHybridService {
         'createdAt': FieldValue.serverTimestamp(),
       });
     } catch (_) {}
+  }
+
+  /// Menyimpan perubahan profil ke penyimpanan lokal dan Firestore bila aktif.
+  Future<void> persistProfile(AuthAccountProfile profile) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final accounts = await _readLocalAccounts(prefs);
+      final existing = accounts[profile.email];
+      if (existing is Map) {
+        accounts[profile.email] = {
+          ...Map<String, dynamic>.from(existing),
+          'profile': profile.toJson(),
+        };
+        await prefs.setString(_localAccountsKey, jsonEncode(accounts));
+      }
+      await _saveActiveSession(profile);
+    } catch (_) {}
+
+    if (!_isFirebaseConnected) return;
+    final data = {
+      ...profile.toJson(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    };
+    try {
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(profile.uid)
+          .set(data, SetOptions(merge: true));
+      if (profile.isOwner) {
+        await FirebaseFirestore.instance
+            .collection('owners')
+            .doc(profile.uid)
+            .set(data, SetOptions(merge: true));
+      }
+    } catch (_) {}
+  }
+
+  /// Menyimpan entri restoran pemilik ke Firestore.
+  /// Mengembalikan `false` jika Firebase belum terhubung atau penyimpanan gagal.
+  Future<bool> saveRestaurantToFirestore({
+    required String restaurantId,
+    required String ownerUid,
+    required String name,
+    required String category,
+    required String address,
+    required double latitude,
+    required double longitude,
+    required String hours,
+    required String phone,
+    required String description,
+    required String imageUrl,
+  }) async {
+    if (!_isFirebaseConnected) return false;
+    try {
+      await FirebaseFirestore.instance
+          .collection('restaurants')
+          .doc(restaurantId)
+          .set({
+        'id': restaurantId,
+        'ownerUid': ownerUid,
+        'name': name,
+        'category': category,
+        'address': address,
+        'latitude': latitude,
+        'longitude': longitude,
+        'hours': hours,
+        'phone': phone,
+        'description': description,
+        'imageUrl': imageUrl,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Mengambil seluruh entri restoran dari Firestore.
+  Future<List<Map<String, dynamic>>> fetchRestaurantsFromFirestore() async {
+    if (!_isFirebaseConnected) return const [];
+    try {
+      final snapshot =
+          await FirebaseFirestore.instance.collection('restaurants').get();
+      return snapshot.docs
+          .map((doc) => <String, dynamic>{'id': doc.id, ...doc.data()})
+          .toList();
+    } catch (_) {
+      return const [];
+    }
   }
 }

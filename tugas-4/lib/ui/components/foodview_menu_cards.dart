@@ -19,7 +19,7 @@ class FoodViewFavoritkuMenuCard extends StatelessWidget {
     required this.storeName,
     required this.address,
     required this.imageAsset,
-    this.rating = 5,
+    this.rating = 0,
     this.onTap,
   });
 
@@ -54,45 +54,46 @@ class FoodViewFavoritkuMenuCard extends StatelessWidget {
                     top: Radius.circular(10),
                   ),
                 ),
-                Positioned(
-                  top: 6,
-                  right: 6,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 7,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(14),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withAlpha(20),
-                          blurRadius: 4,
-                        ),
-                      ],
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.star_rounded,
-                          size: 12,
-                          color: AppColors.starYellow,
-                        ),
-                        const SizedBox(width: 2),
-                        Text(
-                          '$rating',
-                          style: const TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.textDark,
+                if (rating > 0)
+                  Positioned(
+                    top: 6,
+                    right: 6,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withAlpha(20),
+                            blurRadius: 4,
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.star_rounded,
+                            size: 12,
+                            color: AppColors.starYellow,
+                          ),
+                          const SizedBox(width: 2),
+                          Text(
+                            '$rating',
+                            style: const TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textDark,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
               ],
             ),
             Padding(
@@ -178,8 +179,8 @@ class FoodViewRestaurantMenuGridCard extends StatelessWidget {
     super.key,
     required this.name,
     required this.imageAsset,
-    this.rating = 5.0,
-    this.reviewerCount = '4,1rb',
+    this.rating = 0,
+    this.reviewerCount = '',
     required this.onTap,
   });
 
@@ -237,7 +238,7 @@ class FoodViewFavoriteMenuDetailCard extends StatelessWidget {
     super.key,
     required this.restaurantName,
     required this.restaurantCategory,
-    this.ratingText = '5,0',
+    this.ratingText = '',
     required this.menuName,
     required this.description,
     required this.price,
@@ -300,24 +301,25 @@ class FoodViewFavoriteMenuDetailCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.star_rounded,
-                      size: 13,
-                      color: AppColors.starYellow,
-                    ),
-                    const SizedBox(width: 2),
-                    Text(
-                      ratingText,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textDark,
+                if (ratingText.isNotEmpty)
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.star_rounded,
+                        size: 13,
+                        color: AppColors.starYellow,
                       ),
-                    ),
-                  ],
-                ),
+                      const SizedBox(width: 2),
+                      Text(
+                        ratingText,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textDark,
+                        ),
+                      ),
+                    ],
+                  ),
               ],
             ),
             const Padding(

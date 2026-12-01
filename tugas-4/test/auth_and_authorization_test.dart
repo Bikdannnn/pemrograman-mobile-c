@@ -9,12 +9,58 @@ import 'package:kuliner_kita/ui/view_models/foodview_ui_state.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+/// Menambahkan satu restoran dan satu menu uji ke state agar pengujian RBAC
+/// dapat memakai ID yang nyata tanpa bergantung pada data dummy aplikasi.
+void seedSampleData(FoodViewUiState state) {
+  state.restaurants.add(
+    RestaurantModel(
+      id: 'test_resto',
+      name: 'Test Resto',
+      category: 'Nusantara',
+      address: 'Jl. Test',
+      latitude: -5.15,
+      longitude: 119.43,
+      description: 'Restoran uji',
+      imageAsset: '',
+    ),
+  );
+  state.menus.add(
+    MenuModel(
+      id: 'test_menu',
+      restaurantId: 'test_resto',
+      name: 'Menu Uji',
+      price: 'Rp10.000',
+      description: 'Menu uji',
+      imageAsset: '',
+    ),
+  );
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUp(() {
+  setUp(() async {
     SharedPreferences.setMockInitialValues({});
     FirebaseHybridService.instance.resetForTesting();
+
+    // Aplikasi tidak lagi menyiapkan akun demo, jadi akun uji dibuat di sini.
+    final service = FirebaseHybridService.instance;
+    await service.registerUserWithEmail(
+      name: 'Jason',
+      username: 'JasonUvUWW',
+      email: 'jason271@gmail.com',
+      password: '12345678',
+    );
+    await service.registerOwnerWithEmail(
+      fullName: 'Atik Rosdalinah',
+      email: 'buatikwar@gmail.com',
+      phone: '081234152673',
+      password: '12345678',
+      restaurantName: 'Warung Bu Atik',
+      restaurantAddress: 'Jl. Samata, Borong Indah, Makassar',
+      legalFileName: 'surat-legalitas-wrg-bu-atik.jpg',
+    );
+    await service.signOut();
   });
 
   group('PasswordHasher', () {
@@ -69,7 +115,7 @@ void main() {
       );
       expect(crossRole.isSuccess, isFalse);
 
-      // Demo owner success with r_buatik restaurantId
+      // Demo owner success with generated restaurantId
       final ownerRes = await service.signInWithEmail(
         email: 'buatikwar@gmail.com',
         password: '12345678',
@@ -77,7 +123,7 @@ void main() {
       );
       expect(ownerRes.isSuccess, isTrue);
       expect(ownerRes.profile?.role, 'owner');
-      expect(ownerRes.profile?.restaurantId, 'r_buatik');
+      expect(ownerRes.profile?.restaurantId, isNotEmpty);
     });
 
     test('registers user & owner, hashes password, restores session & logs out',
@@ -126,6 +172,7 @@ void main() {
     test('guest is denied favorites, reviews, owner dashboard, and menu CRUD',
         () {
       final state = FoodViewUiState();
+      seedSampleData(state);
 
       expect(state.currentUserRole, UserRole.guest);
       expect(state.hasPermission(AppPermission.viewCatalog), isTrue);
@@ -160,6 +207,7 @@ void main() {
     test('authenticated user can favorite & review, but denied owner actions',
         () async {
       final state = FoodViewUiState();
+      seedSampleData(state);
       final loginRes = await state.loginUser(
         email: 'jason271@gmail.com',
         password: '12345678',
@@ -187,10 +235,50 @@ void main() {
       );
     });
 
+    test('owner saves restaurant entry and profile keeps it', () async {
+      final state = FoodViewUiState();
+      final login = await state.loginOwner(
+        email: 'buatikwar@gmail.com',
+        password: '12345678',
+      );
+      expect(login.isSuccess, isTrue);
+
+      final result = await state.saveOwnerRestaurant(
+        name: 'Warung Gowa',
+        category: 'Nusantara',
+        address: 'Jl. Somba Opu, Gowa',
+        latitude: -5.2,
+        longitude: 119.5,
+        hours: '08.00 - 22.00',
+        phone: '081234567890',
+        description: 'Masakan rumahan khas Gowa.',
+        imageUrl: '',
+      );
+
+      expect(result.saved, isTrue);
+      expect(result.synced, isFalse);
+      expect(state.ownerRestaurantName, 'Warung Gowa');
+      expect(
+        state.restaurants.any((r) => r.name == 'Warung Gowa'),
+        isTrue,
+      );
+
+      await state.logoutOwner();
+      final reloaded = await FirebaseHybridService.instance.signInWithEmail(
+        email: 'buatikwar@gmail.com',
+        password: '12345678',
+        expectedRole: 'owner',
+      );
+      expect(reloaded.isSuccess, isTrue);
+      expect(reloaded.profile?.restaurantName, 'Warung Gowa');
+      expect(reloaded.profile?.restaurantAddress, 'Jl. Somba Opu, Gowa');
+    });
+
     test(
         'owner role resets user session, manages only own restaurantId, and logout revokes access',
         () async {
       final state = FoodViewUiState();
+      seedSampleData(state);
 
       // Login as User first
       await state.loginUser(
@@ -199,7 +287,7 @@ void main() {
       );
       expect(state.isUserLoggedIn, isTrue);
 
-      // Now login as demo Owner (r_buatik) -> dual-login must NOT happen
+      // Now login as Owner -> dual-login must NOT happen
       final ownerRes = await state.loginOwner(
         email: 'buatikwar@gmail.com',
         password: '12345678',
@@ -208,7 +296,8 @@ void main() {
       expect(state.currentUserRole, UserRole.owner);
       expect(state.isOwnerLoggedIn, isTrue);
       expect(state.isUserLoggedIn, isFalse);
-      expect(state.activeOwnerRestaurantId, 'r_buatik');
+      final ownerRestoId = state.activeOwnerRestaurantId;
+      expect(ownerRestoId, isNotEmpty);
 
       // Owner cannot write customer review or favorite
       expect(
@@ -217,7 +306,7 @@ void main() {
       );
       expect(state.toggleMenuFavorite(state.menus.first.id), isFalse);
 
-      // Owner can add/update/delete menu for r_buatik
+      // Owner can add/update/delete menu for their own restaurant
       final added = state.addOwnerMenu(
         name: 'Ayam Bakar Bu Atik',
         price: '28000',
@@ -226,7 +315,7 @@ void main() {
       expect(added, isTrue);
       final createdMenu =
           state.menus.firstWhere((m) => m.name == 'Ayam Bakar Bu Atik');
-      expect(createdMenu.restaurantId, 'r_buatik');
+      expect(createdMenu.restaurantId, ownerRestoId);
       expect(
         state.updateOwnerMenu(
           id: createdMenu.id,
@@ -237,7 +326,7 @@ void main() {
         isTrue,
       );
 
-      // Register a second owner and verify isolation (cannot edit/delete r_buatik menu)
+      // Register a second owner and verify isolation (cannot edit/delete own menu)
       final regOwner2 = await state.registerOwner(
         fullName: 'Budi',
         email: 'budi.owner@example.com',
@@ -248,8 +337,8 @@ void main() {
         legalFileName: 'izin-budi.jpg',
       );
       expect(regOwner2.isSuccess, isTrue);
-      expect(state.activeOwnerRestaurantId, isNot('r_buatik'));
-      expect(state.canManageMenu('r_buatik'), isFalse);
+      expect(state.activeOwnerRestaurantId, isNot(ownerRestoId));
+      expect(state.canManageMenu(ownerRestoId), isFalse);
       expect(state.deleteOwnerMenu(createdMenu.id), isFalse);
       expect(
         state.updateOwnerMenu(

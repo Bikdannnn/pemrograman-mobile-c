@@ -6,6 +6,7 @@ import '../../components/components.dart';
 import '../../view_models/foodview_ui_state.dart';
 import 'user_restaurant_detail_screen.dart';
 import 'user_search_screen.dart';
+import 'user_location_picker_screen.dart';
 
 /// Layar Beranda USER:
 /// - Header Hijau Tua (`#183A1D`): "Selamat Datang!", Info Lokasi Terdekat, Search Bar + Filter
@@ -75,6 +76,7 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
     return RefreshIndicator(
       color: AppColors.primaryOrange,
       onRefresh: () async {
+        await state.refreshLocation();
         await state.fetchAggregatedMultiApiData();
       },
       child: SingleChildScrollView(
@@ -120,33 +122,52 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
                   const SizedBox(height: 6),
 
                   // Info deteksi lokasi pengguna (Kecamatan / Kelurahan)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withAlpha(25),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.location_on_rounded,
-                          size: 13,
-                          color: AppColors.primaryOrange,
+                  GestureDetector(
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const UserLocationPickerScreen(),
                         ),
-                        const SizedBox(width: 5),
-                        Text(
-                          'Lokasi Anda: ${state.currentAreaName}',
-                          style: const TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.white,
+                      );
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withAlpha(25),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.location_on_rounded,
+                            size: 13,
+                            color: AppColors.primaryOrange,
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 5),
+                          Flexible(
+                            child: Text(
+                              'Lokasi Anda: ${state.currentAreaName}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          const Icon(
+                            Icons.edit_location_alt_rounded,
+                            size: 13,
+                            color: AppColors.primaryOrange,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                   const SizedBox(height: 14),
@@ -253,6 +274,7 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
                         category: r.category,
                         address: r.address,
                         imageAsset: r.imageAsset,
+                        rating: r.averageRating,
                         reviewerCount: r.distanceFromUser != null
                             ? LocationService.formatDistance(r.distanceFromUser!)
                             : r.distanceTag,

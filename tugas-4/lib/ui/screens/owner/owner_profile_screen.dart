@@ -8,6 +8,7 @@ import '../../view_models/foodview_ui_state.dart';
 import '../user/user_auth_screen.dart';
 import '../user/user_profile_screen.dart';
 import 'owner_auth_screen.dart';
+import 'owner_restaurant_form_screen.dart';
 
 /// Layar `Profil Restoran` pada Role PEMILIK RESTORAN sesuai `PEMILIK RESTORAN.svg`.
 class OwnerProfileScreen extends StatelessWidget {
@@ -74,29 +75,46 @@ class OwnerProfileScreen extends StatelessWidget {
             height: 82,
             decoration: const BoxDecoration(
               shape: BoxShape.circle,
+              color: AppColors.lightGreenPill,
             ),
-            child: Image.asset(
-              'assets/images/u_pm_12.png',
-              fit: BoxFit.contain,
+            child: const Icon(
+              Icons.storefront_rounded,
+              size: 44,
+              color: AppColors.primaryGreen,
             ),
           ),
           const SizedBox(height: 10),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text(
-                state.ownerRestaurantName,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textDark,
+              Flexible(
+                child: Text(
+                  state.ownerRestaurantName.isEmpty
+                      ? 'Belum ada entri restoran'
+                      : state.ownerRestaurantName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textDark,
+                  ),
                 ),
               ),
               const SizedBox(width: 4),
-              const Icon(
-                Icons.edit_rounded,
-                size: 13,
-                color: AppColors.primaryGreen,
+              InkWell(
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const OwnerRestaurantFormScreen(),
+                    ),
+                  );
+                },
+                child: const Icon(
+                  Icons.edit_rounded,
+                  size: 15,
+                  color: AppColors.primaryGreen,
+                ),
               ),
             ],
           ),
@@ -129,6 +147,17 @@ class OwnerProfileScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 28),
+          _OwnerActionRow(
+            icon: Icons.add_business_rounded,
+            label: 'Entri / Impor Restoran',
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => const OwnerRestaurantFormScreen(),
+                ),
+              );
+            },
+          ),
           _OwnerActionRow(
             icon: Icons.favorite_rounded,
             label: 'Manajemen Menu',
@@ -302,12 +331,24 @@ class OwnerMenuManagementScreen extends StatelessWidget {
 
           const SizedBox(height: 14),
 
-          for (final menu in ownerMenus)
-            FoodViewOwnerMenuCard(
-              name: menu.name,
-              description: menu.description,
-              price: menu.price,
-              imageAsset: menu.imageAsset,
+          if (ownerMenus.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 24),
+              child: Center(
+                child: Text(
+                  'Belum ada menu. Tambahkan menu pertama Anda.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 11, color: AppColors.textGray),
+                ),
+              ),
+            )
+          else
+            for (final menu in ownerMenus)
+              FoodViewOwnerMenuCard(
+                name: menu.name,
+                description: menu.description,
+                price: menu.price,
+                imageAsset: menu.networkImageUrl ?? menu.imageAsset,
               onTap: () {
                 Navigator.of(context).push(
                   MaterialPageRoute(
@@ -597,8 +638,14 @@ class _OwnerMenuFormScreenState extends State<OwnerMenuFormScreen> {
                       child: _photoFileName == null
                           ? InkWell(
                               onTap: () {
+                                final slug = _nameController.text
+                                    .trim()
+                                    .toLowerCase()
+                                    .replaceAll(RegExp(r'[^a-z0-9]+'), '-');
                                 setState(() {
-                                  _photoFileName = 'ayam-goreng-rica.jpg';
+                                  _photoFileName =
+                                      '${slug.isEmpty ? 'menu' : slug}-'
+                                      '${DateTime.now().millisecondsSinceEpoch}.jpg';
                                 });
                               },
                               child: Container(
@@ -753,27 +800,39 @@ class OwnerRatingReviewListScreen extends StatelessWidget {
         ),
         centerTitle: true,
       ),
-      body: ListView.builder(
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-        itemCount: ownerMenus.length,
-        itemBuilder: (context, index) {
-          final menu = ownerMenus[index];
-          return FoodViewOwnerMenuCard(
-            name: menu.name,
-            description: menu.description,
-            price: menu.price,
-            imageAsset: menu.imageAsset,
-            isReviewMode: true,
-            onTap: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => OwnerMenuReviewDetailScreen(menu: menu),
+      body: ownerMenus.isEmpty
+          ? const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  'Belum ada menu untuk ditinjau.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 11, color: AppColors.textGray),
                 ),
-              );
-            },
-          );
-        },
-      ),
+              ),
+            )
+          : ListView.builder(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+              itemCount: ownerMenus.length,
+              itemBuilder: (context, index) {
+                final menu = ownerMenus[index];
+                return FoodViewOwnerMenuCard(
+                  name: menu.name,
+                  description: menu.description,
+                  price: menu.price,
+                  imageAsset: menu.networkImageUrl ?? menu.imageAsset,
+                  isReviewMode: true,
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            OwnerMenuReviewDetailScreen(menu: menu),
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
     );
   }
 }
@@ -804,27 +863,11 @@ class OwnerMenuReviewDetailScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ClipRRect(
+            FoodViewUniversalImage(
+              imagePath: menu.networkImageUrl ?? menu.imageAsset,
+              width: double.infinity,
+              height: 195,
               borderRadius: BorderRadius.circular(10),
-              child: menu.networkImageUrl != null
-                  ? Image.network(
-                      menu.networkImageUrl!,
-                      width: double.infinity,
-                      height: 195,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Image.asset(
-                        menu.imageAsset,
-                        width: double.infinity,
-                        height: 195,
-                        fit: BoxFit.cover,
-                      ),
-                    )
-                  : Image.asset(
-                      menu.imageAsset,
-                      width: double.infinity,
-                      height: 195,
-                      fit: BoxFit.cover,
-                    ),
             ),
             const SizedBox(height: 12),
             Text(
@@ -863,6 +906,11 @@ class OwnerMenuReviewDetailScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 12),
+            if (menu.reviews.isEmpty)
+              const Text(
+                'Belum ada ulasan untuk menu ini.',
+                style: TextStyle(fontSize: 11, color: AppColors.textGray),
+              ),
             for (final rev in menu.reviews)
               FoodViewReviewCommentTile(
                 userName: rev.userName,
