@@ -71,7 +71,7 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<FoodViewUiState>();
-    final rekomendasiList = state.restaurants;
+    final rekomendasiList = state.closestFeedRestaurants;
 
     return RefreshIndicator(
       color: AppColors.primaryOrange,
@@ -232,7 +232,11 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: Text(
-                'Diurutkan otomatis dari restoran paling dekat dengan ${state.currentAreaName}',
+                state.userLatitude != null && state.userLongitude != null
+                    ? 'Berdasarkan jarak terdekat ke koordinat Anda '
+                        '(${state.userLatitude!.toStringAsFixed(4)}, '
+                        '${state.userLongitude!.toStringAsFixed(4)})'
+                    : 'Diurutkan otomatis dari restoran paling dekat dengan ${state.currentAreaName}',
                 style: const TextStyle(
                   fontSize: 10,
                   color: AppColors.textGray,

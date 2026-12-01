@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../data/services/firebase_hybrid_service.dart';
+import '../../../data/services/local_notification_service.dart';
 import '../../components/components.dart';
 import '../../view_models/foodview_ui_state.dart';
 import '../owner/owner_auth_screen.dart';
@@ -832,11 +833,26 @@ class FoodViewSettingsScreen extends StatelessWidget {
             onTap: () {
               final names =
                   state.restaurants.take(2).map((r) => r.name).join(' & ');
+              final title = isOwner
+                  ? 'Komentar Baru untuk ${state.ownerRestaurantName.isEmpty ? 'Restoran Anda' : state.ownerRestaurantName}'
+                  : 'FoodView Promo & Update';
+              final body = isOwner
+                  ? 'Pelanggan Demo (5★): "Makanannya enak sekali!"'
+                  : (names.isEmpty
+                      ? 'Ada update menu terbaru hari ini.'
+                      : '$names punya menu spesial hari ini!');
+
               FirebaseHybridService.instance.triggerPushNotification(
-                title: 'FoodView Promo & Update',
-                body: names.isEmpty
-                    ? 'Ada update menu terbaru hari ini.'
-                    : '$names punya menu spesial hari ini!',
+                title: title,
+                body: body,
+                targetScreen: isOwner ? 'owner_notifications' : null,
+                restaurantId: isOwner ? state.activeOwnerRestaurantId : null,
+              );
+              LocalNotificationService.instance.showOwnerReviewNotification(
+                id: DateTime.now().millisecondsSinceEpoch ~/ 1000,
+                title: title,
+                body: body,
+                payload: isOwner ? 'owner_notifications' : null,
               );
             },
           ),

@@ -10,15 +10,8 @@ import 'owner_profile_screen.dart';
 
 /// Main Shell untuk Role PEMILIK RESTORAN (`Notifikasi`, `Profil Restoran`)
 /// — tanpa fitur Chat.
-class OwnerMainScreen extends StatefulWidget {
+class OwnerMainScreen extends StatelessWidget {
   const OwnerMainScreen({super.key});
-
-  @override
-  State<OwnerMainScreen> createState() => _OwnerMainScreenState();
-}
-
-class _OwnerMainScreenState extends State<OwnerMainScreen> {
-  int _currentIndex = 1; // Default membuka Profil Restoran
 
   @override
   Widget build(BuildContext context) {
@@ -95,7 +88,7 @@ class _OwnerMainScreenState extends State<OwnerMainScreen> {
       backgroundColor: Colors.white,
       body: SafeArea(
         child: IndexedStack(
-          index: _currentIndex,
+          index: state.ownerTabIndex,
           children: const [
             OwnerNotificationScreen(),
             OwnerProfileScreen(),
@@ -103,8 +96,9 @@ class _OwnerMainScreenState extends State<OwnerMainScreen> {
         ),
       ),
       bottomNavigationBar: FoodViewOwnerBottomNav(
-        currentIndex: _currentIndex,
-        onTap: (idx) => setState(() => _currentIndex = idx),
+        currentIndex: state.ownerTabIndex,
+        unreadCount: state.unreadOwnerNotificationCount,
+        onTap: state.setOwnerTabIndex,
       ),
     );
   }

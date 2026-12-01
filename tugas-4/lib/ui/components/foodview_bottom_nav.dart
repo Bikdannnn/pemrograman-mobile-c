@@ -44,11 +44,13 @@ class FoodViewUserBottomNav extends StatelessWidget {
 /// Bottom Navigation Bar untuk Role PEMILIK RESTORAN (`Notifikasi`, `Profil Restoran`) — tanpa Chat.
 class FoodViewOwnerBottomNav extends StatelessWidget {
   final int currentIndex;
+  final int unreadCount;
   final ValueChanged<int> onTap;
 
   const FoodViewOwnerBottomNav({
     super.key,
     required this.currentIndex,
+    this.unreadCount = 0,
     required this.onTap,
   });
 
@@ -68,6 +70,7 @@ class FoodViewOwnerBottomNav extends StatelessWidget {
           _NavIconItem(
             icon: Icons.notifications_rounded,
             selected: currentIndex == 0,
+            badgeCount: unreadCount,
             onTap: () => onTap(0),
           ),
           _NavIconItem(
@@ -84,11 +87,13 @@ class FoodViewOwnerBottomNav extends StatelessWidget {
 class _NavIconItem extends StatelessWidget {
   final IconData icon;
   final bool selected;
+  final int badgeCount;
   final VoidCallback onTap;
 
   const _NavIconItem({
     required this.icon,
     required this.selected,
+    this.badgeCount = 0,
     required this.onTap,
   });
 
@@ -99,10 +104,41 @@ class _NavIconItem extends StatelessWidget {
       borderRadius: BorderRadius.circular(24),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-        child: Icon(
-          icon,
-          size: 25,
-          color: selected ? AppColors.darkOrange : AppColors.primaryOrange,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Icon(
+              icon,
+              size: 25,
+              color: selected ? AppColors.darkOrange : AppColors.primaryOrange,
+            ),
+            if (badgeCount > 0)
+              Positioned(
+                right: -5,
+                top: -4,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 1,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryGreen,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: Colors.white, width: 1.2),
+                  ),
+                  constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+                  child: Text(
+                    badgeCount > 99 ? '99+' : '$badgeCount',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 9,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );

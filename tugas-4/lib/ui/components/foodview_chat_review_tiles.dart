@@ -228,16 +228,20 @@ class FoodViewChatBubble extends StatelessWidget {
 class FoodViewNotificationTile extends StatelessWidget {
   final String menuName;
   final String userName;
+  final String comment;
   final int stars;
   final String avatarAsset;
+  final bool isRead;
   final VoidCallback? onTap;
 
   const FoodViewNotificationTile({
     super.key,
     required this.menuName,
     required this.userName,
+    this.comment = '',
     this.stars = 0,
     required this.avatarAsset,
+    this.isRead = true,
     this.onTap,
   });
 
@@ -245,8 +249,10 @@ class FoodViewNotificationTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+      child: Container(
+        color:
+            isRead ? Colors.transparent : AppColors.primaryOrange.withAlpha(14),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
         child: Row(
           children: [
             CircleAvatar(
@@ -259,13 +265,28 @@ class FoodViewNotificationTile extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    menuName,
-                    style: const TextStyle(
-                      fontSize: 10,
-                      color: AppColors.primaryOrange,
-                      fontWeight: FontWeight.w500,
-                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          menuName,
+                          style: const TextStyle(
+                            fontSize: 10,
+                            color: AppColors.primaryOrange,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      if (!isRead)
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: const BoxDecoration(
+                            color: AppColors.primaryGreen,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                    ],
                   ),
                   const SizedBox(height: 2),
                   Text(
@@ -276,6 +297,19 @@ class FoodViewNotificationTile extends StatelessWidget {
                       fontWeight: FontWeight.w500,
                     ),
                   ),
+                  if (comment.trim().isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      '"$comment"',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppColors.textGray,
+                        fontStyle: FontStyle.italic,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

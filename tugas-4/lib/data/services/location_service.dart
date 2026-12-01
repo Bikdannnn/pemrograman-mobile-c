@@ -27,6 +27,24 @@ class LocationService {
   Position? _lastPosition;
   Position? get lastPosition => _lastPosition;
 
+  /// Mengambil posisi GPS terakhir yang tersimpan di OS secara instan (tanpa menunggu GPS lock).
+  Future<Position?> getLastKnownPosition() async {
+    if (_lastPosition != null) return _lastPosition;
+    try {
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) return null;
+      final permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        return null;
+      }
+      _lastPosition = await Geolocator.getLastKnownPosition();
+      return _lastPosition;
+    } catch (_) {
+      return _lastPosition;
+    }
+  }
+
   /// Meminta izin lokasi dan mendapatkan posisi saat ini.
   /// Mengembalikan `null` jika GPS tidak tersedia atau izin ditolak.
   Future<Position?> getCurrentPosition() async {
@@ -45,12 +63,12 @@ class LocationService {
         return null;
       }
 
-      _lastPosition = await Geolocator.getLastKnownPosition();
+      _lastPosition ??= await Geolocator.getLastKnownPosition();
 
       _lastPosition = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.medium,
-          timeLimit: Duration(seconds: 20),
+          timeLimit: Duration(seconds: 8),
         ),
       );
       return _lastPosition;
@@ -59,36 +77,63 @@ class LocationService {
     }
   }
 
-  /// Mendapatkan lokasi perkiraan dari alamat IP melalui ipwho.is.
+  /// Mendapatkan lokasi perkiraan dari alamat IP (ipwho.is dengan fallback ipapi.co).
   /// Dipakai sebagai cadangan saat GPS tidak tersedia.
   Future<IpLocationResult?> getApproximateLocation() async {
     try {
       final response = await _client
           .get(Uri.parse('https://ipwho.is/'))
-          .timeout(const Duration(seconds: 7));
-      if (response.statusCode != 200) return null;
+          .timeout(const Duration(seconds: 4));
+      if (response.statusCode == 200) {
+        final data = json.decode(response.body) as Map<String, dynamic>;
+        if (data['success'] != false) {
+          final latitude = (data['latitude'] as num?)?.toDouble();
+          final longitude = (data['longitude'] as num?)?.toDouble();
+          if (latitude != null && longitude != null) {
+            final city = (data['city'] as String?)?.trim() ?? '';
+            final region = (data['region'] as String?)?.trim() ?? '';
+            final areaName =
+                city.isNotEmpty && region.isNotEmpty && city != region
+                    ? '$city, $region'
+                    : (city.isNotEmpty ? city : region);
+            return IpLocationResult(
+              latitude: latitude,
+              longitude: longitude,
+              areaName: areaName,
+            );
+          }
+        }
+      }
+    } catch (_) {}
 
-      final data = json.decode(response.body) as Map<String, dynamic>;
-      if (data['success'] == false) return null;
+    try {
+      final response = await _client
+          .get(
+            Uri.parse('https://ipapi.co/json/'),
+            headers: const {'User-Agent': 'FoodViewMobileApp/1.0'},
+          )
+          .timeout(const Duration(seconds: 4));
+      if (response.statusCode == 200) {
+        final data = json.decode(response.body) as Map<String, dynamic>;
+        final latitude = (data['latitude'] as num?)?.toDouble();
+        final longitude = (data['longitude'] as num?)?.toDouble();
+        if (latitude != null && longitude != null) {
+          final city = (data['city'] as String?)?.trim() ?? '';
+          final region = (data['region'] as String?)?.trim() ?? '';
+          final areaName =
+              city.isNotEmpty && region.isNotEmpty && city != region
+                  ? '$city, $region'
+                  : (city.isNotEmpty ? city : region);
+          return IpLocationResult(
+            latitude: latitude,
+            longitude: longitude,
+            areaName: areaName,
+          );
+        }
+      }
+    } catch (_) {}
 
-      final latitude = (data['latitude'] as num?)?.toDouble();
-      final longitude = (data['longitude'] as num?)?.toDouble();
-      if (latitude == null || longitude == null) return null;
-
-      final city = (data['city'] as String?)?.trim() ?? '';
-      final region = (data['region'] as String?)?.trim() ?? '';
-      final areaName = city.isNotEmpty && region.isNotEmpty && city != region
-          ? '$city, $region'
-          : (city.isNotEmpty ? city : region);
-
-      return IpLocationResult(
-        latitude: latitude,
-        longitude: longitude,
-        areaName: areaName,
-      );
-    } catch (_) {
-      return null;
-    }
+    return null;
   }
 
   /// Menghitung jarak antara 2 titik koordinat (Haversine formula) dalam meter

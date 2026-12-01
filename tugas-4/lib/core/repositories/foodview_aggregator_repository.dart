@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../../data/services/location_service.dart';
 import '../network/foursquare_client.dart';
 import '../network/meal_api_client.dart';
 import '../network/osm_restaurant_client.dart';
@@ -6,16 +9,19 @@ import '../../ui/view_models/foodview_ui_state.dart';
 
 /// Aggregator Repository yang mengorkestrasikan beberapa provider API:
 /// 1. Foursquare Places API (venue nyata, butuh API key)
-/// 2. OpenStreetMap Overpass API (restoran di sekitar koordinat, tanpa API key)
+/// 2. OpenStreetMap Overpass API + Nominatim fallback (restoran di sekitar koordinat)
 /// 3. TheMealDB & DummyJSON Recipes (katalog hidangan, kalori, bahan)
-/// 4. RandomUser.me API & DummyJSON Comments (foto reviewer & komentar)
+/// 4. RandomUser.me API & DummyJSON Comments (ulasan)
 class FoodViewAggregatorRepository {
+  static const String _diskCacheKey = 'foodview_nearby_restaurants_cache_v1';
+
   final FoursquareClient foursquareClient;
   final OsmRestaurantClient osmClient;
   final MealApiClient mealClient;
   final ReviewApiClient reviewClient;
 
-  // In-memory cache untuk performa tinggi & hemat kuota
+  // In-memory cache per koordinat (~110 m presisi) untuk performa tinggi
+  String? _cachedCoordKey;
   List<RestaurantModel>? _cachedRestaurants;
   List<MenuModel>? _cachedMenus;
   List<ReviewModel>? _cachedReviews;
@@ -30,23 +36,138 @@ class FoodViewAggregatorRepository {
         mealClient = mealClient ?? MealApiClient(),
         reviewClient = reviewClient ?? ReviewApiClient();
 
+  String? _coordKey(double? lat, double? lon) {
+    if (lat == null || lon == null) return null;
+    return '${lat.toStringAsFixed(3)}_${lon.toStringAsFixed(3)}';
+  }
+
   /// Menghapus cache agar data baru diambil untuk lokasi terbaru.
   void clearCache() {
+    _cachedCoordKey = null;
     _cachedRestaurants = null;
     _cachedMenus = null;
     _cachedReviews = null;
   }
 
-  /// Mengambil restoran nyata di sekitar pengguna.
-  /// Sumber utama Foursquare (butuh API key). Bila kosong, dipakai
-  /// OpenStreetMap Overpass API yang tidak butuh API key.
+  /// Memuat cache restoran terdekat dari disk agar beranda tampil instan
+  /// saat aplikasi baru dibuka (jika lokasi masih dalam radius ~1 km).
+  Future<List<RestaurantModel>> loadDiskCachedRestaurants({
+    double? latitude,
+    double? longitude,
+  }) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_diskCacheKey);
+      if (raw == null || raw.isEmpty) return const [];
+
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      final cachedLat = (decoded['lat'] as num?)?.toDouble();
+      final cachedLon = (decoded['lon'] as num?)?.toDouble();
+
+      if (latitude != null &&
+          longitude != null &&
+          cachedLat != null &&
+          cachedLon != null) {
+        final driftMeters = LocationService.calculateDistanceMeters(
+          latitude,
+          longitude,
+          cachedLat,
+          cachedLon,
+        );
+        if (driftMeters > 1000) return const [];
+      }
+
+      final items = (decoded['items'] as List<dynamic>?) ?? const [];
+      final list = <RestaurantModel>[];
+      for (final item in items.whereType<Map<String, dynamic>>()) {
+        final lat = (item['latitude'] as num?)?.toDouble();
+        final lon = (item['longitude'] as num?)?.toDouble();
+        final name = (item['name'] ?? '').toString();
+        if (lat == null || lon == null || name.isEmpty) continue;
+
+        final distance = (latitude != null && longitude != null)
+            ? LocationService.calculateDistanceMeters(
+                latitude,
+                longitude,
+                lat,
+                lon,
+              )
+            : null;
+
+        list.add(
+          RestaurantModel(
+            id: (item['id'] ?? '').toString(),
+            name: name,
+            category: (item['category'] ?? 'Restoran').toString(),
+            categoryTags: _resolveTags((item['category'] ?? '').toString()),
+            address: (item['address'] ?? '').toString(),
+            latitude: lat,
+            longitude: lon,
+            hours: (item['hours'] ?? '').toString(),
+            phone: (item['phone'] ?? '').toString(),
+            description: (item['description'] ?? '').toString(),
+            imageAsset: (item['imageAsset'] ?? '').toString(),
+            galleryAssets: (item['imageAsset'] ?? '').toString().isNotEmpty
+                ? [(item['imageAsset'] ?? '').toString()]
+                : const [],
+            distanceFromUser: distance,
+            distanceTag:
+                distance != null ? LocationService.distanceTag(distance) : '',
+            reviews: [],
+          ),
+        );
+      }
+      return list;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> _saveDiskCachedRestaurants({
+    required double latitude,
+    required double longitude,
+    required List<RestaurantModel> items,
+  }) async {
+    if (items.isEmpty) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final encoded = jsonEncode({
+        'lat': latitude,
+        'lon': longitude,
+        'items': items
+            .take(25)
+            .map(
+              (r) => {
+                'id': r.id,
+                'name': r.name,
+                'category': r.category,
+                'address': r.address,
+                'latitude': r.latitude,
+                'longitude': r.longitude,
+                'hours': r.hours,
+                'phone': r.phone,
+                'description': r.description,
+                'imageAsset': r.imageAsset,
+              },
+            )
+            .toList(),
+      });
+      await prefs.setString(_diskCacheKey, encoded);
+    } catch (_) {}
+  }
+
+  /// Mengambil restoran nyata di sekitar koordinat pengguna, diurutkan
+  /// berdasarkan jarak Haversine terdekat.
   Future<List<RestaurantModel>> getEnrichedRestaurants({
     String? query,
     String? category,
     double? latitude,
     double? longitude,
   }) async {
-    if (_cachedRestaurants != null && (query == null || query.isEmpty)) {
+    final key = _coordKey(latitude, longitude);
+    if (_cachedRestaurants != null &&
+        _cachedCoordKey == key &&
+        (query == null || query.isEmpty)) {
       return _cachedRestaurants!;
     }
 
@@ -57,16 +178,16 @@ class FoodViewAggregatorRepository {
     );
     if (data.isEmpty) return const [];
 
-    final realReviews = await getRealCustomerReviews(count: 6);
-
     final list = <RestaurantModel>[];
-    for (var i = 0; i < data.length; i++) {
-      final place = data[i];
-      final venueReviews = <ReviewModel>[
-        if (realReviews.isNotEmpty) realReviews[i % realReviews.length],
-        if (realReviews.length > 1)
-          realReviews[(i + 1) % realReviews.length],
-      ];
+    for (final place in data) {
+      final distance = (latitude != null && longitude != null)
+          ? LocationService.calculateDistanceMeters(
+              latitude,
+              longitude,
+              place.latitude,
+              place.longitude,
+            )
+          : null;
 
       list.add(
         RestaurantModel(
@@ -88,22 +209,40 @@ class FoodViewAggregatorRepository {
             if (place.imageUrl.isNotEmpty) place.imageUrl,
           ],
           reviewerCount: '',
-          distanceTag: '',
+          distanceFromUser: distance,
+          distanceTag:
+              distance != null ? LocationService.distanceTag(distance) : '',
           priceTag: '',
-          userHistoryComment:
-              venueReviews.isNotEmpty ? venueReviews.first.comment : '',
-          reviews: venueReviews,
+          userHistoryComment: '',
+          reviews: [],
         ),
       );
     }
 
+    if (latitude != null && longitude != null) {
+      list.sort((a, b) {
+        final da = a.distanceFromUser ?? double.infinity;
+        final db = b.distanceFromUser ?? double.infinity;
+        return da.compareTo(db);
+      });
+    }
+
     if (query == null || query.isEmpty) {
+      _cachedCoordKey = key;
       _cachedRestaurants = list;
+      if (latitude != null && longitude != null) {
+        _saveDiskCachedRestaurants(
+          latitude: latitude,
+          longitude: longitude,
+          items: list,
+        );
+      }
     }
     return list;
   }
 
-  /// Menggabungkan hasil Foursquare dan OpenStreetMap tanpa duplikat nama.
+  /// Mengambil hasil Foursquare dan OpenStreetMap secara paralel lalu
+  /// menggabungkan dan mengurutkannya dari jarak koordinat terdekat.
   Future<List<_PlaceData>> _fetchNearbyPlaces({
     required String query,
     double? latitude,
@@ -118,12 +257,24 @@ class FoodViewAggregatorRepository {
       places.add(place);
     }
 
-    final venues = await foursquareClient.searchVenues(
+    final fsqFuture = foursquareClient.searchVenues(
       query: query,
       latitude: latitude,
       longitude: longitude,
       limit: 12,
     );
+    final osmFuture = (latitude != null && longitude != null)
+        ? osmClient.searchNearby(
+            latitude: latitude,
+            longitude: longitude,
+            limit: 30,
+          )
+        : Future.value(const <OsmRestaurant>[]);
+
+    final results = await Future.wait([fsqFuture, osmFuture]);
+    final venues = results[0] as List<FoursquareVenue>;
+    final osmPlaces = results[1] as List<OsmRestaurant>;
+
     for (final v in venues) {
       addIfNew(
         _PlaceData(
@@ -140,27 +291,38 @@ class FoodViewAggregatorRepository {
       );
     }
 
-    if (latitude != null && longitude != null) {
-      final osmPlaces = await osmClient.searchNearby(
-        latitude: latitude,
-        longitude: longitude,
-        limit: 30,
+    for (final p in osmPlaces) {
+      addIfNew(
+        _PlaceData(
+          id: p.id,
+          name: p.name,
+          address: p.address,
+          category: p.category.isEmpty ? 'Restoran' : p.category,
+          latitude: p.latitude,
+          longitude: p.longitude,
+          hours: p.hours,
+          phone: p.phone,
+          imageUrl: '',
+        ),
       );
-      for (final p in osmPlaces) {
-        addIfNew(
-          _PlaceData(
-            id: p.id,
-            name: p.name,
-            address: p.address,
-            category: p.category.isEmpty ? 'Restoran' : p.category,
-            latitude: p.latitude,
-            longitude: p.longitude,
-            hours: p.hours,
-            phone: p.phone,
-            imageUrl: '',
-          ),
+    }
+
+    if (latitude != null && longitude != null && places.length > 1) {
+      places.sort((a, b) {
+        final da = LocationService.calculateDistanceMeters(
+          latitude,
+          longitude,
+          a.latitude,
+          a.longitude,
         );
-      }
+        final db = LocationService.calculateDistanceMeters(
+          latitude,
+          longitude,
+          b.latitude,
+          b.longitude,
+        );
+        return da.compareTo(db);
+      });
     }
 
     return places;
@@ -179,13 +341,7 @@ class FoodViewAggregatorRepository {
       final recipes = await mealClient.fetchRecipes(limit: limit);
       if (recipes.isEmpty) return const [];
 
-      final realReviews = await getRealCustomerReviews(count: 6);
-
       final menus = recipes.map((recipe) {
-        final attachedReviews = <ReviewModel>[
-          if (realReviews.isNotEmpty)
-            realReviews[recipe.id.hashCode.abs() % realReviews.length],
-        ];
         return MenuModel(
           id: recipe.id,
           restaurantId: '',
@@ -201,7 +357,7 @@ class FoodViewAggregatorRepository {
           categoryTag: recipe.category,
           ingredients: recipe.ingredients,
           calories: recipe.calories,
-          reviews: attachedReviews,
+          reviews: [],
         );
       }).toList();
 
@@ -283,8 +439,8 @@ class _PlaceData {
     required this.category,
     required this.latitude,
     required this.longitude,
-    required this.hours,
-    required this.phone,
-    required this.imageUrl,
+    this.hours = '',
+    this.phone = '',
+    this.imageUrl = '',
   });
 }

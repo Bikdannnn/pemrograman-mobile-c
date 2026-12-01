@@ -66,22 +66,73 @@ class OwnerNotificationScreen extends StatelessWidget {
                     return FoodViewNotificationTile(
                       menuName: notif.menuName,
                       userName: notif.userName,
+                      comment: notif.comment,
                       stars: notif.stars,
                       avatarAsset: notif.avatarAsset,
+                      isRead: notif.isRead,
                       onTap: () {
-                        final ownerMenus = state.menus
-                            .where(
-                              (m) =>
-                                  m.restaurantId ==
-                                  state.activeOwnerRestaurantId,
-                            )
-                            .toList();
-                        if (ownerMenus.isEmpty) return;
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => OwnerMenuReviewDetailScreen(
-                              menu: ownerMenus.first,
+                        if (notif.id.isNotEmpty) {
+                          state.markOwnerNotificationRead(notif.id);
+                        }
+                        if (notif.targetType == 'menu') {
+                          final ownerMenus = state.menus
+                              .where(
+                                (m) =>
+                                    m.restaurantId ==
+                                    state.activeOwnerRestaurantId,
+                              )
+                              .toList();
+                          if (ownerMenus.isNotEmpty) {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => OwnerMenuReviewDetailScreen(
+                                  menu: ownerMenus.first,
+                                ),
+                              ),
+                            );
+                            return;
+                          }
+                        }
+                        showDialog<void>(
+                          context: context,
+                          builder: (ctx) => AlertDialog(
+                            title: Text(
+                              notif.menuName,
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
+                            content: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${notif.userName} • ${notif.stars} bintang',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.primaryOrange,
+                                  ),
+                                ),
+                                if (notif.comment.trim().isNotEmpty) ...[
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    notif.comment,
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      color: AppColors.textDark,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.of(ctx).pop(),
+                                child: const Text('Tutup'),
+                              ),
+                            ],
                           ),
                         );
                       },

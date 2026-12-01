@@ -8,18 +8,37 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/auth/password_hasher.dart';
 import '../../firebase_options.dart';
+import 'local_notification_service.dart';
+
+/// Top-level background handler untuk Firebase Cloud Messaging (wajib `@pragma('vm:entry-point')`).
+@pragma('vm:entry-point')
+Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  try {
+    if (Firebase.apps.isEmpty && DefaultFirebaseOptions.isConfigured) {
+      await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
+    }
+  } catch (_) {}
+}
 
 /// Model Event Push Notification (In-App & Firebase Cloud Messaging)
 class PushNotificationEvent {
   final String title;
   final String body;
   final String category;
+  final String? targetScreen;
+  final String? restaurantId;
+  final String? comment;
   final DateTime timestamp;
 
   PushNotificationEvent({
     required this.title,
     required this.body,
     this.category = 'FoodView',
+    this.targetScreen,
+    this.restaurantId,
+    this.comment,
     DateTime? timestamp,
   }) : timestamp = timestamp ?? DateTime.now();
 }
@@ -156,6 +175,7 @@ class FirebaseHybridService {
   FirebaseHybridService._();
 
   static const String _localAccountsKey = 'foodview_local_accounts_v1';
+  static const String _localReviewsKey = 'foodview_local_reviews_v1';
   static const String _activeSessionKey = 'foodview_active_session_v1';
   static const String _rememberedUserEmailKey = 'foodview_remembered_email_user_v1';
   static const String _rememberedOwnerEmailKey = 'foodview_remembered_email_owner_v1';
@@ -230,26 +250,124 @@ class FirebaseHybridService {
 
   Future<void> _setupMessagingSafely() async {
     try {
+      await LocalNotificationService.instance.initialize();
+      FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+
       final messaging = FirebaseMessaging.instance;
       await messaging.requestPermission(
         alert: true,
         badge: true,
         sound: true,
       );
+
       FirebaseMessaging.onMessage.listen((RemoteMessage message) {
         final notif = message.notification;
-        if (notif != null) {
-          _pushStreamController.add(
-            PushNotificationEvent(
-              title: notif.title ?? 'FoodView',
-              body: notif.body ?? 'Anda memiliki notifikasi baru.',
-            ),
-          );
-        }
+        final title = notif?.title ??
+            (message.data['title']?.toString() ?? 'FoodView');
+        final body = notif?.body ??
+            (message.data['body']?.toString() ??
+                'Anda memiliki notifikasi baru.');
+        final targetScreen = message.data['targetScreen']?.toString();
+        final restaurantId = message.data['restaurantId']?.toString();
+
+        _pushStreamController.add(
+          PushNotificationEvent(
+            title: title,
+            body: body,
+            targetScreen: targetScreen,
+            restaurantId: restaurantId,
+          ),
+        );
+
+        LocalNotificationService.instance.showOwnerReviewNotification(
+          id: message.hashCode,
+          title: title,
+          body: body,
+          payload: targetScreen ?? 'owner_notifications',
+        );
       });
+
+      FirebaseMessaging.onMessageOpenedApp.listen(_handleRemoteMessageTap);
+
+      final initialMessage = await messaging.getInitialMessage();
+      if (initialMessage != null) {
+        _handleRemoteMessageTap(initialMessage);
+      }
     } catch (e) {
       debugPrint('FCM tidak aktif pada platform ini: $e');
     }
+  }
+
+  void _handleRemoteMessageTap(RemoteMessage message) {
+    final notif = message.notification;
+    _pushStreamController.add(
+      PushNotificationEvent(
+        title: notif?.title ?? (message.data['title']?.toString() ?? 'FoodView'),
+        body: notif?.body ?? (message.data['body']?.toString() ?? ''),
+        targetScreen:
+            message.data['targetScreen']?.toString() ?? 'owner_notifications',
+        restaurantId: message.data['restaurantId']?.toString(),
+      ),
+    );
+  }
+
+  StreamSubscription<String>? _tokenRefreshSub;
+
+  /// Menyimpan FCM token perangkat pemilik restoran ke `owners/{ownerUid}`
+  /// agar siap menerima push notification lintas perangkat.
+  Future<void> syncOwnerFcmToken({
+    required String ownerUid,
+    required String restaurantId,
+  }) async {
+    if (!_isFirebaseConnected || ownerUid.isEmpty) return;
+    try {
+      final messaging = FirebaseMessaging.instance;
+      final token = await messaging.getToken();
+      if (token != null && token.isNotEmpty) {
+        await FirebaseFirestore.instance
+            .collection('owners')
+            .doc(ownerUid)
+            .set({
+          'restaurantId': restaurantId,
+          'fcmTokens': FieldValue.arrayUnion([token]),
+          'updatedAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+      }
+
+      await _tokenRefreshSub?.cancel();
+      _tokenRefreshSub = messaging.onTokenRefresh.listen((newToken) async {
+        if (!_isFirebaseConnected || newToken.isEmpty) return;
+        try {
+          await FirebaseFirestore.instance
+              .collection('owners')
+              .doc(ownerUid)
+              .set({
+            'fcmTokens': FieldValue.arrayUnion([newToken]),
+            'updatedAt': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+        } catch (_) {}
+      });
+    } catch (e) {
+      debugPrint('Gagal menyinkronkan FCM token pemilik: $e');
+    }
+  }
+
+  /// Menghapus FCM token perangkat saat pemilik logout.
+  Future<void> clearOwnerFcmToken(String ownerUid) async {
+    await _tokenRefreshSub?.cancel();
+    _tokenRefreshSub = null;
+    if (!_isFirebaseConnected || ownerUid.isEmpty) return;
+    try {
+      final token = await FirebaseMessaging.instance.getToken();
+      if (token != null && token.isNotEmpty) {
+        await FirebaseFirestore.instance
+            .collection('owners')
+            .doc(ownerUid)
+            .set({
+          'fcmTokens': FieldValue.arrayRemove([token]),
+        }, SetOptions(merge: true));
+      }
+    } catch (_) {}
   }
 
   Future<Map<String, dynamic>> _readLocalAccounts(
@@ -702,37 +820,215 @@ class FirebaseHybridService {
     }
   }
 
-  /// Trigger Push Notification (baik melalui FCM maupun In-App Push Banner)
+  /// Trigger Push Notification (In-App Push Banner & optional OS Tray)
   void triggerPushNotification({
     required String title,
     required String body,
     String category = 'FoodView',
+    String? targetScreen,
+    String? restaurantId,
+    String? comment,
   }) {
     _pushStreamController.add(
       PushNotificationEvent(
         title: title,
         body: body,
         category: category,
+        targetScreen: targetScreen,
+        restaurantId: restaurantId,
+        comment: comment,
       ),
     );
   }
 
-  /// Menyimpan ulasan baru ke Cloud Firestore jika terkoneksi
+  /// Menyimpan ulasan baru secara lokal (SharedPreferences) dan ke Cloud Firestore
+  /// serta meneruskan notifikasi ke akun Pemilik Restoran terkait.
   Future<void> syncReviewToFirestore({
     required String targetId,
     required String userName,
     required String comment,
     required int stars,
+    String? restaurantId,
+    String targetType = 'restaurant',
+    String? targetName,
+    String? ownerUid,
   }) async {
+    final resolvedRestaurantId = restaurantId ?? targetId;
+    final nowIso = DateTime.now().toIso8601String();
+
+    // Simpan ke penyimpanan lokal agar tetap bertahan saat restart offline / Hybrid Local
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final existingRaw = prefs.getString(_localReviewsKey);
+      final existing = existingRaw != null && existingRaw.isNotEmpty
+          ? (jsonDecode(existingRaw) as List<dynamic>)
+              .whereType<Map<String, dynamic>>()
+              .toList()
+          : <Map<String, dynamic>>[];
+      existing.insert(0, {
+        'id': 'local_${DateTime.now().microsecondsSinceEpoch}',
+        'targetId': targetId,
+        'restaurantId': resolvedRestaurantId,
+        'targetType': targetType,
+        'targetName': targetName ?? '',
+        'userName': userName,
+        'comment': comment,
+        'stars': stars,
+        'createdAt': nowIso,
+      });
+      if (existing.length > 200) {
+        existing.removeRange(200, existing.length);
+      }
+      await prefs.setString(_localReviewsKey, jsonEncode(existing));
+    } catch (_) {}
+
     if (!_isFirebaseConnected) return;
     try {
       await FirebaseFirestore.instance.collection('reviews').add({
         'targetId': targetId,
+        'restaurantId': resolvedRestaurantId,
+        'targetType': targetType,
+        'targetName': targetName ?? '',
         'userName': userName,
         'comment': comment,
         'stars': stars,
         'createdAt': FieldValue.serverTimestamp(),
       });
+
+      await _dispatchOwnerNotificationToFirestore(
+        restaurantId: resolvedRestaurantId,
+        ownerUid: ownerUid,
+        targetName: targetName ?? 'Restoran Anda',
+        targetType: targetType,
+        userName: userName,
+        comment: comment,
+        stars: stars,
+      );
+    } catch (e) {
+      debugPrint('Gagal sync review/notifikasi ke Firestore: $e');
+    }
+  }
+
+  /// Mengambil daftar ulasan dari Cloud Firestore (atau fallback lokal SharedPreferences)
+  /// agar komentar pengguna tetap tampil setelah restart aplikasi.
+  Future<List<Map<String, dynamic>>> fetchReviewsFromFirestore() async {
+    final merged = <Map<String, dynamic>>[];
+
+    if (_isFirebaseConnected) {
+      try {
+        final snapshot = await FirebaseFirestore.instance
+            .collection('reviews')
+            .orderBy('createdAt', descending: true)
+            .limit(200)
+            .get();
+        for (final doc in snapshot.docs) {
+          final data = doc.data();
+          final ts = data['createdAt'];
+          final createdAtIso = ts is Timestamp
+              ? ts.toDate().toIso8601String()
+              : (ts?.toString() ?? '');
+          merged.add({
+            'id': doc.id,
+            ...data,
+            'createdAt': createdAtIso,
+          });
+        }
+      } catch (e) {
+        debugPrint('Gagal mengambil review dari Firestore: $e');
+      }
+    }
+
+    if (merged.isEmpty) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final raw = prefs.getString(_localReviewsKey);
+        if (raw != null && raw.isNotEmpty) {
+          final decoded = jsonDecode(raw) as List<dynamic>;
+          merged.addAll(decoded.whereType<Map<String, dynamic>>());
+        }
+      } catch (_) {}
+    }
+
+    return merged;
+  }
+
+  Future<void> _dispatchOwnerNotificationToFirestore({
+    required String restaurantId,
+    required String targetName,
+    required String targetType,
+    required String userName,
+    required String comment,
+    required int stars,
+    String? ownerUid,
+  }) async {
+    final db = FirebaseFirestore.instance;
+    final payload = {
+      'restaurantId': restaurantId,
+      'menuName': targetName,
+      'targetType': targetType,
+      'userName': userName,
+      'comment': comment,
+      'stars': stars,
+      'isRead': false,
+      'createdAt': FieldValue.serverTimestamp(),
+    };
+
+    final targetOwnerIds = <String>{};
+    if (ownerUid != null && ownerUid.isNotEmpty) {
+      targetOwnerIds.add(ownerUid);
+    }
+
+    if (restaurantId.isNotEmpty) {
+      final ownersSnap = await db
+          .collection('owners')
+          .where('restaurantId', isEqualTo: restaurantId)
+          .get();
+      for (final doc in ownersSnap.docs) {
+        targetOwnerIds.add(doc.id);
+      }
+      // Dukungan pola ID `r_owner_<uid>` jika query belum menemukan dokumen.
+      if (targetOwnerIds.isEmpty && restaurantId.startsWith('r_owner_')) {
+        targetOwnerIds.add(restaurantId.substring('r_owner_'.length));
+      }
+    }
+
+    for (final uid in targetOwnerIds) {
+      await db
+          .collection('owners')
+          .doc(uid)
+          .collection('notifications')
+          .add(payload);
+    }
+  }
+
+  /// Stream real-time notifikasi pemilik restoran dari Cloud Firestore.
+  Stream<QuerySnapshot<Map<String, dynamic>>> watchOwnerNotifications(
+    String ownerUid,
+  ) {
+    return FirebaseFirestore.instance
+        .collection('owners')
+        .doc(ownerUid)
+        .collection('notifications')
+        .orderBy('createdAt', descending: true)
+        .limit(50)
+        .snapshots();
+  }
+
+  /// Menandai notifikasi pemilik sebagai sudah dibaca di Firestore.
+  Future<void> markOwnerNotificationRead({
+    required String ownerUid,
+    required String notificationId,
+  }) async {
+    if (!_isFirebaseConnected || ownerUid.isEmpty || notificationId.isEmpty) {
+      return;
+    }
+    try {
+      await FirebaseFirestore.instance
+          .collection('owners')
+          .doc(ownerUid)
+          .collection('notifications')
+          .doc(notificationId)
+          .update({'isRead': true});
     } catch (_) {}
   }
 

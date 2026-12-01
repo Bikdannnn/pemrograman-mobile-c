@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/advanced_dart/api_state.dart';
@@ -7,6 +9,7 @@ import '../../core/network/foursquare_client.dart';
 import '../../core/network/restaurant_place_result.dart';
 import '../../core/repositories/foodview_aggregator_repository.dart';
 import '../../data/services/firebase_hybrid_service.dart';
+import '../../data/services/local_notification_service.dart';
 import '../../data/services/location_service.dart';
 import '../../data/services/open_culinary_api_service.dart';
 
@@ -130,17 +133,69 @@ class ReviewModel {
 }
 
 class OwnerNotificationModel {
+  final String id;
+  final String restaurantId;
+  final String targetType;
   final String menuName;
   final String userName;
+  final String comment;
   final int stars;
   final String avatarAsset;
+  final bool isRead;
+  final DateTime? createdAt;
 
   const OwnerNotificationModel({
+    this.id = '',
+    this.restaurantId = '',
+    this.targetType = 'restaurant',
     required this.menuName,
     required this.userName,
+    this.comment = '',
     this.stars = 0,
     required this.avatarAsset,
+    this.isRead = false,
+    this.createdAt,
   });
+
+  OwnerNotificationModel copyWith({bool? isRead}) {
+    return OwnerNotificationModel(
+      id: id,
+      restaurantId: restaurantId,
+      targetType: targetType,
+      menuName: menuName,
+      userName: userName,
+      comment: comment,
+      stars: stars,
+      avatarAsset: avatarAsset,
+      isRead: isRead ?? this.isRead,
+      createdAt: createdAt,
+    );
+  }
+
+  factory OwnerNotificationModel.fromFirestore(
+    String id,
+    Map<String, dynamic> data,
+  ) {
+    final ts = data['createdAt'];
+    DateTime? parsedDate;
+    if (ts is Timestamp) {
+      parsedDate = ts.toDate();
+    } else if (ts is String) {
+      parsedDate = DateTime.tryParse(ts);
+    }
+    return OwnerNotificationModel(
+      id: id,
+      restaurantId: (data['restaurantId'] ?? '').toString(),
+      targetType: (data['targetType'] ?? 'restaurant').toString(),
+      menuName: (data['menuName'] ?? 'Restoran Anda').toString(),
+      userName: (data['userName'] ?? 'Pelanggan').toString(),
+      comment: (data['comment'] ?? '').toString(),
+      stars: (data['stars'] as num?)?.toInt() ?? 0,
+      avatarAsset: (data['avatarAsset'] ?? '').toString(),
+      isRead: data['isRead'] == true,
+      createdAt: parsedDate,
+    );
+  }
 }
 
 /// ViewModel utama (Provider State Management) yang menghubungkan:
@@ -275,6 +330,7 @@ class FoodViewUiState extends ChangeNotifier {
         position.longitude,
         'Mendeteksi lokasi...',
       );
+      _applyDistanceSorting();
       _aggregatorRepo.clearCache();
       notifyListeners();
       await _resolveAreaName();
@@ -290,6 +346,7 @@ class FoodViewUiState extends ChangeNotifier {
             ? '${approximate.areaName} (perkiraan)'
             : 'Lokasi perkiraan',
       );
+      _applyDistanceSorting();
       _aggregatorRepo.clearCache();
       notifyListeners();
     }
@@ -297,6 +354,24 @@ class FoodViewUiState extends ChangeNotifier {
 
   FoodViewUiState() {
     _initializeServices();
+  }
+
+  final Set<String> _apiVenueIds = {};
+  final Map<String, List<ReviewModel>> _persistedReviewsByTarget = {};
+
+  /// Mengembalikan daftar restoran untuk feed utama, diurutkan mutlak dari
+  /// jarak koordinat terdekat ke posisi pengguna saat ini (maks. 15 terdekat).
+  List<RestaurantModel> get closestFeedRestaurants {
+    if (restaurants.isEmpty) return const [];
+    final sorted = List<RestaurantModel>.from(restaurants);
+    if (_userLatitude != null && _userLongitude != null) {
+      sorted.sort((a, b) {
+        final da = a.distanceFromUser ?? double.infinity;
+        final db = b.distanceFromUser ?? double.infinity;
+        return da.compareTo(db);
+      });
+    }
+    return sorted.take(15).toList();
   }
 
   void _applyDistanceSorting() {
@@ -328,59 +403,193 @@ class FoodViewUiState extends ChangeNotifier {
       notifyListeners();
     }
 
-    // Lokasi pilihan pengguna menang atas deteksi otomatis.
+    // 1. Lokasi pilihan pengguna menang atas deteksi otomatis.
     final hasManualLocation = await _loadManualLocation();
 
-    // Dapatkan lokasi pengguna: GPS dulu, lalu perkiraan dari alamat IP.
-    var needsAreaName = false;
+    // 2. Jika belum ada lokasi manual, ambil last-known GPS secara instan (~10ms)
+    //    agar feed langsung mulai dimuat tanpa menunggu GPS fix 8 detik.
     if (!hasManualLocation) {
-      final position = await _locationService.getCurrentPosition();
-      if (position != null) {
+      final cachedPos = await _locationService.getLastKnownPosition();
+      if (cachedPos != null) {
         _setLocation(
-          position.latitude,
-          position.longitude,
+          cachedPos.latitude,
+          cachedPos.longitude,
           'Mendeteksi lokasi...',
         );
-        needsAreaName = true;
-        notifyListeners();
-      } else {
-        final approximate = await _locationService.getApproximateLocation();
-        if (approximate != null) {
-          _setLocation(
-            approximate.latitude,
-            approximate.longitude,
-            approximate.areaName.isNotEmpty
-                ? approximate.areaName
-                : 'Lokasi perkiraan',
-          );
-          _aggregatorRepo.clearCache();
-          notifyListeners();
-        }
       }
     }
 
+    // 3. Tampilkan cache disk restoran terdekat seketika bila tersedia & dekat
+    final diskCached = await _aggregatorRepo.loadDiskCachedRestaurants(
+      latitude: _userLatitude,
+      longitude: _userLongitude,
+    );
+    if (diskCached.isNotEmpty) {
+      for (final r in diskCached) {
+        _apiVenueIds.add(r.id);
+        if (!restaurants.any((existing) => existing.id == r.id)) {
+          restaurants.add(r);
+        }
+      }
+      _applyDistanceSorting();
+      notifyListeners();
+    }
+
+    // 4. Jalankan Firestore, review, feed restoran, open API, dan GPS secara paralel
     await Future.wait([
+      _loadFirestoreRestaurants(),
+      _loadFirestoreReviews(),
+      if (_userLatitude != null && _userLongitude != null)
+        fetchAggregatedMultiApiData(),
       loadOpenApiDishes(),
       loadWeatherRecommendation(),
-      fetchAggregatedMultiApiData(),
-      _loadFirestoreRestaurants(),
-      if (needsAreaName) _resolveAreaName(),
+      if (!hasManualLocation) _refreshCoordinatesAndFeed(),
+      if (hasManualLocation) _resolveAreaName(),
     ]);
   }
 
-  /// Multi-API Orchestration: Menarik data riil gabungan dari Foursquare, TheMealDB, dan RandomUser
+  Future<void> _loadFirestoreReviews() async {
+    final rows = await _firebaseService.fetchReviewsFromFirestore();
+    if (rows.isEmpty) return;
+
+    _persistedReviewsByTarget.clear();
+    for (final row in rows) {
+      final targetId = (row['targetId'] ?? '').toString();
+      if (targetId.isEmpty) continue;
+      final review = ReviewModel(
+        userName: (row['userName'] ?? 'Pelanggan').toString(),
+        comment: (row['comment'] ?? '').toString(),
+        avatarAsset: '',
+        rating: (row['stars'] as num?)?.toDouble() ?? 0,
+        firestoreId: (row['id'] ?? '').toString(),
+        createdAt: DateTime.tryParse((row['createdAt'] ?? '').toString()),
+      );
+      _persistedReviewsByTarget.putIfAbsent(targetId, () => []).add(review);
+    }
+
+    _attachPersistedReviewsToTargets();
+    notifyListeners();
+  }
+
+  void _attachPersistedReviewsToTargets() {
+    if (_persistedReviewsByTarget.isEmpty) return;
+
+    void mergeInto(List<ReviewModel> targetList, String targetId) {
+      final persisted = _persistedReviewsByTarget[targetId];
+      if (persisted == null || persisted.isEmpty) return;
+      for (final review in persisted) {
+        final alreadyPresent = targetList.any(
+          (existing) =>
+              (review.firestoreId != null &&
+                  review.firestoreId!.isNotEmpty &&
+                  existing.firestoreId == review.firestoreId) ||
+              (existing.userName == review.userName &&
+                  existing.comment == review.comment &&
+                  existing.rating == review.rating),
+        );
+        if (!alreadyPresent) {
+          targetList.add(review);
+        }
+      }
+      targetList.sort((a, b) {
+        final ta = a.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+        final tb = b.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+        return tb.compareTo(ta);
+      });
+    }
+
+    for (final r in restaurants) {
+      mergeInto(r.reviews, r.id);
+    }
+    for (final m in menus) {
+      mergeInto(m.reviews, m.id);
+    }
+  }
+
+  Future<void> _refreshCoordinatesAndFeed() async {
+    final prevLat = _userLatitude;
+    final prevLon = _userLongitude;
+
+    final position = await _locationService.getCurrentPosition();
+    if (position != null) {
+      final movedMeters = (prevLat != null && prevLon != null)
+          ? LocationService.calculateDistanceMeters(
+              prevLat,
+              prevLon,
+              position.latitude,
+              position.longitude,
+            )
+          : double.infinity;
+
+      _setLocation(
+        position.latitude,
+        position.longitude,
+        'Mendeteksi lokasi...',
+      );
+      _applyDistanceSorting();
+      notifyListeners();
+
+      await Future.wait([
+        _resolveAreaName(),
+        if (prevLat == null || prevLon == null || movedMeters > 300)
+          fetchAggregatedMultiApiData(),
+      ]);
+      return;
+    }
+
+    // Jika GPS gagal dan belum punya koordinat, pakai perkiraan IP
+    if (_userLatitude == null || _userLongitude == null) {
+      final approximate = await _locationService.getApproximateLocation();
+      if (approximate != null) {
+        _setLocation(
+          approximate.latitude,
+          approximate.longitude,
+          approximate.areaName.isNotEmpty
+              ? approximate.areaName
+              : 'Lokasi perkiraan',
+        );
+        notifyListeners();
+        await fetchAggregatedMultiApiData();
+      }
+    } else {
+      await _resolveAreaName();
+    }
+  }
+
+  /// Multi-API Orchestration: Menarik restoran terdekat berdasarkan koordinat
+  /// secara paralel tanpa menunggu katalog menu selesai.
   Future<void> fetchAggregatedMultiApiData() async {
     _isLoadingAggregator = true;
     _aggregatorError = null;
     notifyListeners();
+
+    final menusFuture = _aggregatorRepo.getEnrichedMenus();
+
     try {
       final enrichedVenues = await _aggregatorRepo.getEnrichedRestaurants(
         latitude: _userLatitude,
         longitude: _userLongitude,
       );
       if (enrichedVenues.isNotEmpty) {
-        // Hitung jarak dan sort berdasarkan kedekatan
+        final existingReviewsById = <String, List<ReviewModel>>{
+          for (final r in restaurants)
+            if (r.reviews.isNotEmpty) r.id: r.reviews,
+        };
+
+        // Hapus venue API lama agar hasil selalu mencerminkan koordinat aktif
+        final newIds = enrichedVenues.map((e) => e.id).toSet();
+        restaurants.removeWhere(
+          (r) => _apiVenueIds.contains(r.id) && !newIds.contains(r.id),
+        );
+        _apiVenueIds
+          ..clear()
+          ..addAll(newIds);
+
         for (final venue in enrichedVenues) {
+          final preservedReviews = existingReviewsById[venue.id];
+          if (preservedReviews != null) {
+            venue.reviews.addAll(preservedReviews);
+          }
           if (_userLatitude != null && _userLongitude != null) {
             venue.distanceFromUser = LocationService.calculateDistanceMeters(
               _userLatitude!,
@@ -399,14 +608,19 @@ class FoodViewUiState extends ChangeNotifier {
             restaurants.add(venue);
           }
         }
-        // Sort restoran berdasarkan jarak terdekat
-        restaurants.sort((a, b) {
-          final da = a.distanceFromUser ?? double.infinity;
-          final db = b.distanceFromUser ?? double.infinity;
-          return da.compareTo(db);
-        });
+        _applyDistanceSorting();
+        _attachPersistedReviewsToTargets();
       }
-      final enrichedMenus = await _aggregatorRepo.getEnrichedMenus();
+    } catch (e) {
+      _aggregatorError = e.toString();
+    } finally {
+      // Langsung hentikan spinner feed restoran begitu daftar restoran siap
+      _isLoadingAggregator = false;
+      notifyListeners();
+    }
+
+    try {
+      final enrichedMenus = await menusFuture;
       if (enrichedMenus.isNotEmpty) {
         for (final m in enrichedMenus) {
           final idx = menus.indexWhere((existing) => existing.id == m.id);
@@ -416,13 +630,10 @@ class FoodViewUiState extends ChangeNotifier {
             menus.add(m);
           }
         }
+        _attachPersistedReviewsToTargets();
+        notifyListeners();
       }
-    } catch (e) {
-      _aggregatorError = e.toString();
-    } finally {
-      _isLoadingAggregator = false;
-      notifyListeners();
-    }
+    } catch (_) {}
   }
 
   /// Mencari restoran dari Foursquare dan OpenStreetMap untuk mengisi formulir.
@@ -522,6 +733,7 @@ class FoodViewUiState extends ChangeNotifier {
     ownerRestaurantBio = description;
     if (phone.isNotEmpty) ownerPhone = phone;
     _applyDistanceSorting();
+    _attachPersistedReviewsToTargets();
     notifyListeners();
 
     final profile = _activeProfile;
@@ -598,6 +810,7 @@ class FoodViewUiState extends ChangeNotifier {
     }
 
     _applyDistanceSorting();
+    _attachPersistedReviewsToTargets();
     notifyListeners();
   }
 
@@ -681,7 +894,9 @@ class FoodViewUiState extends ChangeNotifier {
       if (profile.legalFileName.isNotEmpty) {
         ownerLegalFileName = profile.legalFileName;
       }
+      _startOwnerNotificationSync(profile);
     } else {
+      _stopOwnerNotificationSync();
       _isUserLoggedIn = true;
       _isOwnerLoggedIn = false;
       ownerEmail = '';
@@ -794,6 +1009,7 @@ class FoodViewUiState extends ChangeNotifier {
   }
 
   Future<void> logoutUser() async {
+    _stopOwnerNotificationSync();
     await _firebaseService.signOut();
     _activeProfile = null;
     _isUserLoggedIn = false;
@@ -865,6 +1081,11 @@ class FoodViewUiState extends ChangeNotifier {
   }
 
   Future<void> logoutOwner() async {
+    final uid = _activeProfile?.uid ?? '';
+    _stopOwnerNotificationSync();
+    if (uid.isNotEmpty) {
+      await _firebaseService.clearOwnerFcmToken(uid);
+    }
     await _firebaseService.signOut();
     _activeProfile = null;
     _isOwnerLoggedIn = false;
@@ -891,8 +1112,121 @@ class FoodViewUiState extends ChangeNotifier {
     return menus.where((m) => m.restaurantId == restaurant.id).toList();
   }
 
-  // Notifikasi Pemilik Restoran diisi dari ulasan yang masuk.
+  // Notifikasi Pemilik Restoran diisi dari ulasan yang masuk (real-time Firestore + fallback lokal).
   final List<OwnerNotificationModel> ownerNotifications = [];
+
+  int _ownerTabIndex = 1; // Default membuka Profil Restoran
+  int get ownerTabIndex => _ownerTabIndex;
+
+  void setOwnerTabIndex(int index) {
+    if (_ownerTabIndex == index) return;
+    _ownerTabIndex = index;
+    notifyListeners();
+  }
+
+  int get unreadOwnerNotificationCount =>
+      ownerNotifications.where((n) => !n.isRead).length;
+
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _ownerNotifSub;
+  bool _hasLoadedInitialOwnerNotifs = false;
+  final Set<String> _seenOwnerNotifIds = {};
+
+  void _startOwnerNotificationSync(AuthAccountProfile profile) {
+    _stopOwnerNotificationSync();
+    if (!_firebaseService.isFirebaseConnected || profile.uid.isEmpty) return;
+
+    _firebaseService.syncOwnerFcmToken(
+      ownerUid: profile.uid,
+      restaurantId: profile.restaurantId,
+    );
+
+    _hasLoadedInitialOwnerNotifs = false;
+    _seenOwnerNotifIds.clear();
+
+    _ownerNotifSub = _firebaseService
+        .watchOwnerNotifications(profile.uid)
+        .listen((snapshot) {
+      if (!_isOwnerLoggedIn || _activeRole != AppActiveRole.pemilikRestoran) {
+        return;
+      }
+      final parsed = snapshot.docs
+          .map((doc) => OwnerNotificationModel.fromFirestore(doc.id, doc.data()))
+          .toList();
+
+      if (_hasLoadedInitialOwnerNotifs) {
+        for (final change in snapshot.docChanges) {
+          if (change.type == DocumentChangeType.added &&
+              !_seenOwnerNotifIds.contains(change.doc.id)) {
+            final item = OwnerNotificationModel.fromFirestore(
+              change.doc.id,
+              change.doc.data() ?? {},
+            );
+            if (!item.isRead) {
+              final title = 'Komentar Baru untuk ${item.menuName}';
+              final body = item.comment.isNotEmpty
+                  ? '${item.userName} (${item.stars}★): "${item.comment}"'
+                  : '${item.userName} memberi ${item.stars} bintang.';
+
+              _firebaseService.triggerPushNotification(
+                title: title,
+                body: body,
+                targetScreen: 'owner_notifications',
+                restaurantId: item.restaurantId,
+                comment: item.comment,
+              );
+
+              LocalNotificationService.instance.showOwnerReviewNotification(
+                id: change.doc.id.hashCode,
+                title: title,
+                body: body,
+                payload: 'owner_notifications',
+              );
+            }
+          }
+        }
+      }
+
+      for (final doc in snapshot.docs) {
+        _seenOwnerNotifIds.add(doc.id);
+      }
+      _hasLoadedInitialOwnerNotifs = true;
+
+      ownerNotifications
+        ..clear()
+        ..addAll(parsed);
+      notifyListeners();
+    }, onError: (Object error) {
+      debugPrint('Owner notification stream error: $error');
+    });
+  }
+
+  void _stopOwnerNotificationSync() {
+    _ownerNotifSub?.cancel();
+    _ownerNotifSub = null;
+    _hasLoadedInitialOwnerNotifs = false;
+    _seenOwnerNotifIds.clear();
+  }
+
+  Future<void> markOwnerNotificationRead(String notificationId) async {
+    final idx = ownerNotifications.indexWhere((n) => n.id == notificationId);
+    if (idx != -1 && !ownerNotifications[idx].isRead) {
+      ownerNotifications[idx] = ownerNotifications[idx].copyWith(isRead: true);
+      notifyListeners();
+    }
+    final uid = _activeProfile?.uid ?? '';
+    if (uid.isNotEmpty && notificationId.isNotEmpty) {
+      await _firebaseService.markOwnerNotificationRead(
+        ownerUid: uid,
+        notificationId: notificationId,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _stopOwnerNotificationSync();
+    super.dispose();
+  }
 
   bool toggleRestaurantFavorite(String restaurantId) {
     if (!hasPermission(AppPermission.toggleFavorite)) {
@@ -938,34 +1272,42 @@ class FoodViewUiState extends ChangeNotifier {
     }
     final idx = restaurants.indexWhere((r) => r.id == restaurantId);
     if (idx != -1) {
-      restaurants[idx].reviews.insert(
-            0,
-            ReviewModel(
-              userName: userDisplayName,
-              comment: comment,
-              avatarAsset: '',
-              rating: stars.toDouble(),
-              createdAt: DateTime.now(),
-            ),
-          );
-      ownerNotifications.insert(
-        0,
-        OwnerNotificationModel(
-          menuName: restaurants[idx].name,
-          userName: userDisplayName,
-          stars: stars,
-          avatarAsset: '',
-        ),
+      final review = ReviewModel(
+        userName: userDisplayName,
+        comment: comment,
+        avatarAsset: '',
+        rating: stars.toDouble(),
+        createdAt: DateTime.now(),
       );
+      restaurants[idx].reviews.insert(0, review);
+      _persistedReviewsByTarget.putIfAbsent(restaurantId, () => []).insert(
+            0,
+            review,
+          );
+      if (!_firebaseService.isFirebaseConnected) {
+        ownerNotifications.insert(
+          0,
+          OwnerNotificationModel(
+            id: 'local_${DateTime.now().millisecondsSinceEpoch}',
+            restaurantId: restaurantId,
+            targetType: 'restaurant',
+            menuName: restaurants[idx].name,
+            userName: userDisplayName,
+            comment: comment,
+            stars: stars,
+            avatarAsset: '',
+            createdAt: DateTime.now(),
+          ),
+        );
+      }
       _firebaseService.syncReviewToFirestore(
         targetId: restaurantId,
+        restaurantId: restaurantId,
+        targetType: 'restaurant',
+        targetName: restaurants[idx].name,
         userName: userDisplayName,
         comment: comment,
         stars: stars,
-      );
-      _firebaseService.triggerPushNotification(
-        title: 'Ulasan Baru untuk ${restaurants[idx].name}',
-        body: '$userDisplayName memberi $stars bintang: "$comment"',
       );
       lastAuthorizationError = null;
       notifyListeners();
@@ -984,34 +1326,42 @@ class FoodViewUiState extends ChangeNotifier {
     }
     final idx = menus.indexWhere((m) => m.id == menuId);
     if (idx != -1) {
-      menus[idx].reviews.insert(
-            0,
-            ReviewModel(
-              userName: userDisplayName,
-              comment: comment,
-              avatarAsset: '',
-              rating: stars.toDouble(),
-              createdAt: DateTime.now(),
-            ),
-          );
-      ownerNotifications.insert(
-        0,
-        OwnerNotificationModel(
-          menuName: menus[idx].name,
-          userName: userDisplayName,
-          stars: stars,
-          avatarAsset: '',
-        ),
+      final review = ReviewModel(
+        userName: userDisplayName,
+        comment: comment,
+        avatarAsset: '',
+        rating: stars.toDouble(),
+        createdAt: DateTime.now(),
       );
+      menus[idx].reviews.insert(0, review);
+      _persistedReviewsByTarget.putIfAbsent(menuId, () => []).insert(
+            0,
+            review,
+          );
+      if (!_firebaseService.isFirebaseConnected) {
+        ownerNotifications.insert(
+          0,
+          OwnerNotificationModel(
+            id: 'local_${DateTime.now().millisecondsSinceEpoch}',
+            restaurantId: menus[idx].restaurantId,
+            targetType: 'menu',
+            menuName: menus[idx].name,
+            userName: userDisplayName,
+            comment: comment,
+            stars: stars,
+            avatarAsset: '',
+            createdAt: DateTime.now(),
+          ),
+        );
+      }
       _firebaseService.syncReviewToFirestore(
         targetId: menuId,
+        restaurantId: menus[idx].restaurantId,
+        targetType: 'menu',
+        targetName: menus[idx].name,
         userName: userDisplayName,
         comment: comment,
         stars: stars,
-      );
-      _firebaseService.triggerPushNotification(
-        title: 'Ulasan Menu: ${menus[idx].name}',
-        body: '$userDisplayName memberi $stars bintang!',
       );
       lastAuthorizationError = null;
       notifyListeners();
