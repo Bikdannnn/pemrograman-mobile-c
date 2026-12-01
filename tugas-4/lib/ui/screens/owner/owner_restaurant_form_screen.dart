@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../../core/auth/authorization_policy.dart';
 import '../../../core/network/restaurant_place_result.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/price_range_helper.dart';
 import '../../components/components.dart';
 import '../../view_models/foodview_ui_state.dart';
 
@@ -33,28 +34,49 @@ class _OwnerRestaurantFormScreenState extends State<OwnerRestaurantFormScreen> {
   bool _isSaving = false;
   bool _hasSearched = false;
   String? _searchError;
+  String _selectedPriceTag = PriceRangeHelper.midRange;
 
   @override
   void initState() {
     super.initState();
     final state = context.read<FoodViewUiState>();
-    _nameController = TextEditingController(text: state.ownerRestaurantName);
-    _categoryController = TextEditingController();
+    final existingIndex = state.restaurants.indexWhere(
+      (r) => r.id == state.activeOwnerRestaurantId,
+    );
+    final existing =
+        existingIndex >= 0 ? state.restaurants[existingIndex] : null;
+    if (existing != null && existing.priceTag.isNotEmpty) {
+      _selectedPriceTag = existing.priceTag;
+    }
+    _nameController = TextEditingController(
+      text: existing?.name.isNotEmpty == true
+          ? existing!.name
+          : state.ownerRestaurantName,
+    );
+    _categoryController = TextEditingController(text: existing?.category ?? '');
     _addressController = TextEditingController(
-      text: state.ownerRestaurantAddress,
+      text: existing?.address.isNotEmpty == true
+          ? existing!.address
+          : state.ownerRestaurantAddress,
     );
     _latitudeController = TextEditingController(
-      text: _formatCoordinate(state.userLatitude),
+      text: _formatCoordinate(existing?.latitude ?? state.userLatitude),
     );
     _longitudeController = TextEditingController(
-      text: _formatCoordinate(state.userLongitude),
+      text: _formatCoordinate(existing?.longitude ?? state.userLongitude),
     );
-    _hoursController = TextEditingController();
-    _phoneController = TextEditingController(text: state.ownerPhone);
+    _hoursController = TextEditingController(text: existing?.hours ?? '');
+    _phoneController = TextEditingController(
+      text: existing?.phone.isNotEmpty == true
+          ? existing!.phone
+          : state.ownerPhone,
+    );
     _descriptionController = TextEditingController(
-      text: state.ownerRestaurantBio,
+      text: existing?.description.isNotEmpty == true
+          ? existing!.description
+          : state.ownerRestaurantBio,
     );
-    _imageUrlController = TextEditingController();
+    _imageUrlController = TextEditingController(text: existing?.imageAsset ?? '');
   }
 
   @override
@@ -143,6 +165,7 @@ class _OwnerRestaurantFormScreenState extends State<OwnerRestaurantFormScreen> {
       phone: _phoneController.text.trim(),
       description: _descriptionController.text.trim(),
       imageUrl: _imageUrlController.text.trim(),
+      priceTag: _selectedPriceTag,
     );
     if (!mounted) return;
 
@@ -370,6 +393,29 @@ class _OwnerRestaurantFormScreenState extends State<OwnerRestaurantFormScreen> {
           TextField(
             controller: _imageUrlController,
             decoration: _inputDecoration('URL foto (opsional)'),
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'Kisaran Harga',
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textDark,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: PriceRangeHelper.allRanges
+                .map(
+                  (range) => FoodViewFilterChip(
+                    label: range,
+                    selected: _selectedPriceTag == range,
+                    onTap: () => setState(() => _selectedPriceTag = range),
+                  ),
+                )
+                .toList(),
           ),
           const SizedBox(height: 18),
           FoodViewPrimaryButton(

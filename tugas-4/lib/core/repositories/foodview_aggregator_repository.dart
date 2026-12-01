@@ -5,6 +5,7 @@ import '../network/foursquare_client.dart';
 import '../network/meal_api_client.dart';
 import '../network/osm_restaurant_client.dart';
 import '../network/review_api_client.dart';
+import '../utils/price_range_helper.dart';
 import '../../ui/view_models/foodview_ui_state.dart';
 
 /// Aggregator Repository yang mengorkestrasikan beberapa provider API:
@@ -94,12 +95,14 @@ class FoodViewAggregatorRepository {
               )
             : null;
 
+        final category = (item['category'] ?? 'Restoran').toString();
+        final rawPriceTag = (item['priceTag'] ?? '').toString().trim();
         list.add(
           RestaurantModel(
             id: (item['id'] ?? '').toString(),
             name: name,
-            category: (item['category'] ?? 'Restoran').toString(),
-            categoryTags: _resolveTags((item['category'] ?? '').toString()),
+            category: category,
+            categoryTags: _resolveTags(category),
             address: (item['address'] ?? '').toString(),
             latitude: lat,
             longitude: lon,
@@ -113,6 +116,12 @@ class FoodViewAggregatorRepository {
             distanceFromUser: distance,
             distanceTag:
                 distance != null ? LocationService.distanceTag(distance) : '',
+            priceTag: rawPriceTag.isNotEmpty
+                ? rawPriceTag
+                : PriceRangeHelper.inferForVenue(
+                    name: name,
+                    category: category,
+                  ),
             reviews: [],
           ),
         );
@@ -148,6 +157,7 @@ class FoodViewAggregatorRepository {
                 'phone': r.phone,
                 'description': r.description,
                 'imageAsset': r.imageAsset,
+                'priceTag': r.priceTag,
               },
             )
             .toList(),
@@ -212,7 +222,10 @@ class FoodViewAggregatorRepository {
           distanceFromUser: distance,
           distanceTag:
               distance != null ? LocationService.distanceTag(distance) : '',
-          priceTag: '',
+          priceTag: PriceRangeHelper.inferForVenue(
+            name: place.name,
+            category: place.category,
+          ),
           userHistoryComment: '',
           reviews: [],
         ),

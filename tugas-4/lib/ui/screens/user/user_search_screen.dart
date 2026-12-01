@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/price_range_helper.dart';
 import '../../components/components.dart';
 import '../../view_models/foodview_ui_state.dart';
 import 'user_menu_detail_screen.dart';
@@ -88,7 +89,17 @@ class _UserSearchScreenState extends State<UserSearchScreen> {
       if (_filter.distance != null && r.distanceTag != _filter.distance) {
         return false;
       }
-      if (_filter.price != null && r.priceTag != _filter.price) {
+      if (_filter.price != null &&
+          !PriceRangeHelper.matchesRestaurantFilter(
+            _filter.price,
+            priceTag: r.priceTag,
+            name: r.name,
+            category: r.category,
+            menuPrices: state
+                .getMenusForRestaurant(r)
+                .map((m) => m.price)
+                .toList(),
+          )) {
         return false;
       }
       if (_filter.hours == '24 Jam' && !r.is24Hours) {
@@ -108,11 +119,16 @@ class _UserSearchScreenState extends State<UserSearchScreen> {
           return false;
         }
       }
+      if (_filter.price != null &&
+          !PriceRangeHelper.matchesMenuFilter(_filter.price, m.price)) {
+        return false;
+      }
       if (query.isNotEmpty) {
         return m.name.toLowerCase().contains(query) ||
             m.restaurantName.toLowerCase().contains(query);
       }
-      return _category != null && _category != 'Semua';
+      return (_category != null && _category != 'Semua') ||
+          _filter.price != null;
     }).toList();
 
     final subtitleFilterText = _category != null && _category != 'Semua'

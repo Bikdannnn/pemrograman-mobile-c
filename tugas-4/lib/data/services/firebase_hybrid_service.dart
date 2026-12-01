@@ -176,6 +176,8 @@ class FirebaseHybridService {
 
   static const String _localAccountsKey = 'foodview_local_accounts_v1';
   static const String _localReviewsKey = 'foodview_local_reviews_v1';
+  static const String _localRestaurantsKey = 'foodview_local_restaurants_v1';
+  static const String _localMenusKey = 'foodview_local_menus_v1';
   static const String _activeSessionKey = 'foodview_active_session_v1';
   static const String _rememberedUserEmailKey = 'foodview_remembered_email_user_v1';
   static const String _rememberedOwnerEmailKey = 'foodview_remembered_email_owner_v1';
@@ -437,7 +439,13 @@ class FirebaseHybridService {
 
     if (_isFirebaseConnected) {
       try {
-        final fbUser = FirebaseAuth.instance.currentUser;
+        var fbUser = FirebaseAuth.instance.currentUser;
+        if (fbUser == null && kIsWeb) {
+          fbUser = await FirebaseAuth.instance
+              .authStateChanges()
+              .first
+              .timeout(const Duration(seconds: 2));
+        }
         if (fbUser != null) {
           final doc = await FirebaseFirestore.instance
               .collection('users')
@@ -1032,20 +1040,114 @@ class FirebaseHybridService {
     } catch (_) {}
   }
 
-  /// Menyimpan menu baru pemilik restoran ke Cloud Firestore jika terkoneksi
+  Future<Map<String, Map<String, dynamic>>> _readLocalCollectionMap(
+    String storageKey,
+  ) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(storageKey);
+      if (raw == null || raw.isEmpty) return {};
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        final result = <String, Map<String, dynamic>>{};
+        for (final entry in decoded.entries) {
+          if (entry.value is Map) {
+            result[entry.key.toString()] =
+                Map<String, dynamic>.from(entry.value as Map);
+          }
+        }
+        return result;
+      }
+    } catch (_) {}
+    return {};
+  }
+
+  Future<void> _writeLocalCollectionMap(
+    String storageKey,
+    Map<String, Map<String, dynamic>> data,
+  ) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(storageKey, jsonEncode(data));
+    } catch (_) {}
+  }
+
+  /// Menyimpan menu baru/perubahan menu pemilik restoran ke penyimpanan lokal & Cloud Firestore.
   Future<void> syncMenuToFirestore({
+    String? menuId,
+    String restaurantId = '',
+    String restaurantName = '',
+    String restaurantAddress = '',
     required String name,
     required String price,
     required String description,
+    String? networkImageUrl,
+    String fileName = '',
   }) async {
+    final resolvedId = (menuId != null && menuId.isNotEmpty)
+        ? menuId
+        : 'm_${DateTime.now().millisecondsSinceEpoch}';
+    final localPayload = <String, dynamic>{
+      'id': resolvedId,
+      'restaurantId': restaurantId,
+      'restaurantName': restaurantName,
+      'restaurantAddress': restaurantAddress,
+      'name': name,
+      'price': price,
+      'description': description,
+      'imageUrl': networkImageUrl ?? '',
+      'fileName': fileName,
+    };
+
+    final localMenus = await _readLocalCollectionMap(_localMenusKey);
+    localMenus[resolvedId] = localPayload;
+    await _writeLocalCollectionMap(_localMenusKey, localMenus);
+
     if (!_isFirebaseConnected) return;
     try {
-      await FirebaseFirestore.instance.collection('menus').add({
-        'name': name,
-        'price': price,
-        'description': description,
-        'createdAt': FieldValue.serverTimestamp(),
-      });
+      final firestoreData = <String, dynamic>{
+        ...localPayload,
+        'updatedAt': FieldValue.serverTimestamp(),
+      };
+      await FirebaseFirestore.instance
+          .collection('menus')
+          .doc(resolvedId)
+          .set(firestoreData, SetOptions(merge: true));
+    } catch (_) {}
+  }
+
+  /// Mengambil seluruh entri menu dari penyimpanan lokal & Cloud Firestore.
+  Future<List<Map<String, dynamic>>> fetchMenusFromFirestore() async {
+    final merged = await _readLocalCollectionMap(_localMenusKey);
+
+    if (_isFirebaseConnected) {
+      try {
+        final snapshot =
+            await FirebaseFirestore.instance.collection('menus').get();
+        for (final doc in snapshot.docs) {
+          final data = Map<String, dynamic>.from(doc.data());
+          data.remove('createdAt');
+          data.remove('updatedAt');
+          merged[doc.id] = {'id': doc.id, ...data};
+        }
+        await _writeLocalCollectionMap(_localMenusKey, merged);
+      } catch (_) {}
+    }
+
+    return merged.values.toList();
+  }
+
+  /// Menghapus entri menu dari penyimpanan lokal & Cloud Firestore.
+  Future<void> deleteMenuFromFirestore(String menuId) async {
+    if (menuId.isEmpty) return;
+    final localMenus = await _readLocalCollectionMap(_localMenusKey);
+    if (localMenus.remove(menuId) != null) {
+      await _writeLocalCollectionMap(_localMenusKey, localMenus);
+    }
+
+    if (!_isFirebaseConnected) return;
+    try {
+      await FirebaseFirestore.instance.collection('menus').doc(menuId).delete();
     } catch (_) {}
   }
 
@@ -1084,8 +1186,8 @@ class FirebaseHybridService {
     } catch (_) {}
   }
 
-  /// Menyimpan entri restoran pemilik ke Firestore.
-  /// Mengembalikan `false` jika Firebase belum terhubung atau penyimpanan gagal.
+  /// Menyimpan entri restoran pemilik ke penyimpanan lokal & Firestore.
+  /// Mengembalikan `true` jika berhasil disinkronkan ke Firestore.
   Future<bool> saveRestaurantToFirestore({
     required String restaurantId,
     required String ownerUid,
@@ -1098,24 +1200,34 @@ class FirebaseHybridService {
     required String phone,
     required String description,
     required String imageUrl,
+    String priceTag = '',
   }) async {
+    final localPayload = <String, dynamic>{
+      'id': restaurantId,
+      'ownerUid': ownerUid,
+      'name': name,
+      'category': category,
+      'address': address,
+      'latitude': latitude,
+      'longitude': longitude,
+      'hours': hours,
+      'phone': phone,
+      'description': description,
+      'imageUrl': imageUrl,
+      'priceTag': priceTag,
+    };
+
+    final localRestos = await _readLocalCollectionMap(_localRestaurantsKey);
+    localRestos[restaurantId] = localPayload;
+    await _writeLocalCollectionMap(_localRestaurantsKey, localRestos);
+
     if (!_isFirebaseConnected) return false;
     try {
       await FirebaseFirestore.instance
           .collection('restaurants')
           .doc(restaurantId)
           .set({
-        'id': restaurantId,
-        'ownerUid': ownerUid,
-        'name': name,
-        'category': category,
-        'address': address,
-        'latitude': latitude,
-        'longitude': longitude,
-        'hours': hours,
-        'phone': phone,
-        'description': description,
-        'imageUrl': imageUrl,
+        ...localPayload,
         'updatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
       return true;
@@ -1124,17 +1236,24 @@ class FirebaseHybridService {
     }
   }
 
-  /// Mengambil seluruh entri restoran dari Firestore.
+  /// Mengambil seluruh entri restoran dari penyimpanan lokal & Firestore.
   Future<List<Map<String, dynamic>>> fetchRestaurantsFromFirestore() async {
-    if (!_isFirebaseConnected) return const [];
-    try {
-      final snapshot =
-          await FirebaseFirestore.instance.collection('restaurants').get();
-      return snapshot.docs
-          .map((doc) => <String, dynamic>{'id': doc.id, ...doc.data()})
-          .toList();
-    } catch (_) {
-      return const [];
+    final merged = await _readLocalCollectionMap(_localRestaurantsKey);
+
+    if (_isFirebaseConnected) {
+      try {
+        final snapshot =
+            await FirebaseFirestore.instance.collection('restaurants').get();
+        for (final doc in snapshot.docs) {
+          final data = Map<String, dynamic>.from(doc.data());
+          data.remove('createdAt');
+          data.remove('updatedAt');
+          merged[doc.id] = {'id': doc.id, ...data};
+        }
+        await _writeLocalCollectionMap(_localRestaurantsKey, merged);
+      } catch (_) {}
     }
+
+    return merged.values.toList();
   }
 }

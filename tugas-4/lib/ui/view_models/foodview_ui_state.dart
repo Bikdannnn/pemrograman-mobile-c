@@ -8,6 +8,7 @@ import '../../core/auth/authorization_policy.dart';
 import '../../core/network/foursquare_client.dart';
 import '../../core/network/restaurant_place_result.dart';
 import '../../core/repositories/foodview_aggregator_repository.dart';
+import '../../core/utils/price_range_helper.dart';
 import '../../data/services/firebase_hybrid_service.dart';
 import '../../data/services/local_notification_service.dart';
 import '../../data/services/location_service.dart';
@@ -357,10 +358,12 @@ class FoodViewUiState extends ChangeNotifier {
   }
 
   final Set<String> _apiVenueIds = {};
+  final Set<String> _ownerRestaurantIds = {};
   final Map<String, List<ReviewModel>> _persistedReviewsByTarget = {};
 
   /// Mengembalikan daftar restoran untuk feed utama, diurutkan mutlak dari
-  /// jarak koordinat terdekat ke posisi pengguna saat ini (maks. 15 terdekat).
+  /// jarak koordinat terdekat ke posisi pengguna saat ini (maks. 15 terdekat),
+  /// sambil memastikan restoran yang didaftarkan oleh pemilik tetap muncul di feed.
   List<RestaurantModel> get closestFeedRestaurants {
     if (restaurants.isEmpty) return const [];
     final sorted = List<RestaurantModel>.from(restaurants);
@@ -371,7 +374,20 @@ class FoodViewUiState extends ChangeNotifier {
         return da.compareTo(db);
       });
     }
-    return sorted.take(15).toList();
+    final top = sorted.take(15).toList();
+    final topIds = top.map((r) => r.id).toSet();
+    final pinned = sorted.where(
+      (r) =>
+          (_ownerRestaurantIds.contains(r.id) || r.id == activeOwnerRestaurantId) &&
+          !topIds.contains(r.id),
+    );
+    for (final ownerResto in pinned) {
+      if (top.length >= 15) {
+        top.removeLast();
+      }
+      top.add(ownerResto);
+    }
+    return top;
   }
 
   void _applyDistanceSorting() {
@@ -438,6 +454,7 @@ class FoodViewUiState extends ChangeNotifier {
     // 4. Jalankan Firestore, review, feed restoran, open API, dan GPS secara paralel
     await Future.wait([
       _loadFirestoreRestaurants(),
+      _loadFirestoreMenus(),
       _loadFirestoreReviews(),
       if (_userLatitude != null && _userLongitude != null)
         fetchAggregatedMultiApiData(),
@@ -695,6 +712,7 @@ class FoodViewUiState extends ChangeNotifier {
     required String phone,
     required String description,
     required String imageUrl,
+    String priceTag = '',
   }) async {
     if (!hasPermission(AppPermission.manageMenus)) {
       lastAuthorizationError =
@@ -706,6 +724,10 @@ class FoodViewUiState extends ChangeNotifier {
     final restaurantId = activeOwnerRestaurantId.isNotEmpty
         ? activeOwnerRestaurantId
         : 'r_owner_${DateTime.now().millisecondsSinceEpoch}';
+
+    final effectivePriceTag = priceTag.trim().isNotEmpty
+        ? priceTag.trim()
+        : PriceRangeHelper.inferForVenue(name: name, category: category);
 
     final restaurant = RestaurantModel(
       id: restaurantId,
@@ -719,6 +741,7 @@ class FoodViewUiState extends ChangeNotifier {
       description: description,
       imageAsset: imageUrl,
       galleryAssets: imageUrl.isEmpty ? const [] : [imageUrl],
+      priceTag: effectivePriceTag,
     );
 
     final index = restaurants.indexWhere((r) => r.id == restaurantId);
@@ -727,6 +750,7 @@ class FoodViewUiState extends ChangeNotifier {
     } else {
       restaurants.add(restaurant);
     }
+    _ownerRestaurantIds.add(restaurantId);
 
     ownerRestaurantName = name;
     ownerRestaurantAddress = address;
@@ -760,6 +784,7 @@ class FoodViewUiState extends ChangeNotifier {
       phone: phone,
       description: description,
       imageUrl: imageUrl,
+      priceTag: effectivePriceTag,
     );
 
     return (saved: true, synced: synced);
@@ -780,10 +805,12 @@ class FoodViewUiState extends ChangeNotifier {
       }
 
       final imageUrl = (doc['imageUrl'] ?? '').toString();
+      final category = (doc['category'] ?? '').toString();
+      final rawPriceTag = (doc['priceTag'] ?? '').toString().trim();
       final restaurant = RestaurantModel(
         id: id,
         name: name,
-        category: (doc['category'] ?? '').toString(),
+        category: category,
         address: (doc['address'] ?? '').toString(),
         latitude: latitude,
         longitude: longitude,
@@ -792,6 +819,12 @@ class FoodViewUiState extends ChangeNotifier {
         description: (doc['description'] ?? '').toString(),
         imageAsset: imageUrl,
         galleryAssets: imageUrl.isEmpty ? const [] : [imageUrl],
+        priceTag: rawPriceTag.isNotEmpty
+            ? rawPriceTag
+            : PriceRangeHelper.inferForVenue(
+                name: name,
+                category: category,
+              ),
       );
 
       final index = restaurants.indexWhere((r) => r.id == id);
@@ -800,8 +833,14 @@ class FoodViewUiState extends ChangeNotifier {
       } else {
         restaurants.add(restaurant);
       }
+      _ownerRestaurantIds.add(id);
 
-      if (id == activeOwnerRestaurantId) {
+      final ownerUid = (doc['ownerUid'] ?? '').toString();
+      final matchesActiveOwner = id == activeOwnerRestaurantId ||
+          (_activeProfile?.isOwner == true &&
+              ownerUid.isNotEmpty &&
+              ownerUid == _activeProfile!.uid);
+      if (matchesActiveOwner) {
         ownerRestaurantName = restaurant.name;
         ownerRestaurantAddress = restaurant.address;
         ownerRestaurantBio = restaurant.description;
@@ -812,6 +851,50 @@ class FoodViewUiState extends ChangeNotifier {
     _applyDistanceSorting();
     _attachPersistedReviewsToTargets();
     notifyListeners();
+  }
+
+  /// Menggabungkan entri menu dari Firestore ke daftar menu lokal.
+  Future<void> _loadFirestoreMenus() async {
+    final docs = await _firebaseService.fetchMenusFromFirestore();
+    if (docs.isEmpty) return;
+
+    for (final doc in docs) {
+      final id = (doc['id'] ?? '').toString();
+      final name = (doc['name'] ?? '').toString();
+      if (id.isEmpty || name.isEmpty) continue;
+
+      final imageUrl = (doc['imageUrl'] ?? '').toString();
+      final menu = MenuModel(
+        id: id,
+        restaurantId: (doc['restaurantId'] ?? '').toString(),
+        restaurantName: (doc['restaurantName'] ?? '').toString(),
+        restaurantAddress: (doc['restaurantAddress'] ?? '').toString(),
+        name: name,
+        price: (doc['price'] ?? '').toString(),
+        description: (doc['description'] ?? '').toString(),
+        imageAsset: imageUrl,
+        networkImageUrl: imageUrl.isNotEmpty ? imageUrl : null,
+        fileName: (doc['fileName'] ?? '').toString(),
+      );
+
+      final index = menus.indexWhere((m) => m.id == id);
+      if (index >= 0) {
+        menus[index] = menu;
+      } else {
+        menus.insert(0, menu);
+      }
+    }
+
+    _attachPersistedReviewsToTargets();
+    notifyListeners();
+  }
+
+  Future<void> _syncFirestoreAfterAuth() async {
+    await Future.wait([
+      _loadFirestoreRestaurants(),
+      _loadFirestoreMenus(),
+      _loadFirestoreReviews(),
+    ]);
   }
 
   AppActiveRole _activeRole = AppActiveRole.user;
@@ -974,6 +1057,7 @@ class FoodViewUiState extends ChangeNotifier {
         remember: rememberMe,
       );
       _applyAuthProfile(result.profile!);
+      unawaited(_syncFirestoreAfterAuth());
       _firebaseService.triggerPushNotification(
         title: 'Selamat Datang, $userDisplayName!',
         body: result.isFirebaseAuth
@@ -1040,6 +1124,7 @@ class FoodViewUiState extends ChangeNotifier {
         remember: rememberMe,
       );
       _applyAuthProfile(result.profile!);
+      unawaited(_syncFirestoreAfterAuth());
       _firebaseService.triggerPushNotification(
         title: 'Dashboard $ownerRestaurantName Aktif',
         body: result.isFirebaseAuth
@@ -1390,10 +1475,11 @@ class FoodViewUiState extends ChangeNotifier {
     }
     final formattedPrice =
         price.startsWith('Rp') ? price : 'Rp${price.trim()}';
+    final menuId = 'm_${DateTime.now().millisecondsSinceEpoch}';
     menus.insert(
       0,
       MenuModel(
-        id: 'm_${DateTime.now().millisecondsSinceEpoch}',
+        id: menuId,
         restaurantId: ownerRestoId,
         restaurantName: ownerRestaurantName,
         restaurantAddress: ownerRestaurantAddress,
@@ -1408,9 +1494,15 @@ class FoodViewUiState extends ChangeNotifier {
       ),
     );
     _firebaseService.syncMenuToFirestore(
+      menuId: menuId,
+      restaurantId: ownerRestoId,
+      restaurantName: ownerRestaurantName,
+      restaurantAddress: ownerRestaurantAddress,
       name: name,
       price: formattedPrice,
       description: description,
+      networkImageUrl: networkImageUrl,
+      fileName: fileName,
     );
     _firebaseService.triggerPushNotification(
       title: 'Menu Baru Ditambahkan!',
@@ -1442,6 +1534,17 @@ class FoodViewUiState extends ChangeNotifier {
     if (fileName != null) {
       menus[idx].fileName = fileName;
     }
+    _firebaseService.syncMenuToFirestore(
+      menuId: menus[idx].id,
+      restaurantId: menus[idx].restaurantId,
+      restaurantName: menus[idx].restaurantName,
+      restaurantAddress: menus[idx].restaurantAddress,
+      name: menus[idx].name,
+      price: menus[idx].price,
+      description: menus[idx].description,
+      networkImageUrl: menus[idx].networkImageUrl,
+      fileName: menus[idx].fileName,
+    );
     lastAuthorizationError = null;
     notifyListeners();
     return true;
@@ -1457,6 +1560,7 @@ class FoodViewUiState extends ChangeNotifier {
       return false;
     }
     menus.removeAt(idx);
+    _firebaseService.deleteMenuFromFirestore(id);
     lastAuthorizationError = null;
     notifyListeners();
     return true;
