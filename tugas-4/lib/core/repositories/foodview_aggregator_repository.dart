@@ -249,7 +249,8 @@ class FoodViewAggregatorRepository {
     }
   }
 
-  List<String> _resolveTags(String category) {    final lower = category.toLowerCase();
+  List<String> _resolveTags(String category) {
+    final lower = category.toLowerCase();
     final tags = <String>[];
     if (lower.contains('ayam') || lower.contains('chicken')) tags.add('Ayam');
     if (lower.contains('nasi') || lower.contains('rice')) tags.add('Nasi');
@@ -262,4 +263,28 @@ class FoodViewAggregatorRepository {
     }
     return tags;
   }
+}
+
+class _PlaceData {
+  final String id;
+  final String name;
+  final String address;
+  final String category;
+  final double latitude;
+  final double longitude;
+  final String hours;
+  final String phone;
+  final String imageUrl;
+
+  const _PlaceData({
+    required this.id,
+    required this.name,
+    required this.address,
+    required this.category,
+    required this.latitude,
+    required this.longitude,
+    required this.hours,
+    required this.phone,
+    required this.imageUrl,
+  });
 }
