@@ -592,92 +592,97 @@ class _UserFavoritkuScreenState extends State<UserFavoritkuScreen> {
     }).toList();
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.canvasBg,
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Header Hijau Tua dengan Search Bar "Favoritku..."
-            Container(
-              width: double.infinity,
-              color: AppColors.primaryGreen,
-              padding: const EdgeInsets.fromLTRB(14, 10, 18, 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(
-                      Icons.arrow_back_rounded,
-                      color: Colors.white,
-                    ),
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(),
-                  ),
-                  const SizedBox(height: 10),
-                  FoodViewSearchBar(
-                    controller: _searchController,
-                    hintText: 'Favoritku...',
-                    showFilterIcon: false,
-                    onChanged: (_) => setState(() {}),
-                  ),
-                ],
+            const _UserSubpageHeader(
+              eyebrow: 'PROFIL PENGGUNA',
+              title: 'Favoritku',
+              icon: Icons.favorite_rounded,
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 4, 18, 12),
+              child: FoodViewSearchBar(
+                controller: _searchController,
+                hintText: 'Cari di favoritku...',
+                showFilterIcon: false,
+                onChanged: (_) => setState(() {}),
               ),
             ),
 
-            // Tab Pill: Menu | Restoran
+            // Segmented Pill Tabs: Menu | Restoran
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 10),
-              child: Row(
-                children: [
-                  GestureDetector(
-                    onTap: () => setState(() => _selectedTab = 0),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: _selectedTab == 0
-                            ? AppColors.lightGreenPill
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: const Text(
-                        'Menu',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textDark,
+              padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
+              child: Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: AppColors.segmentedBg,
+                  borderRadius: BorderRadius.circular(26),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () => setState(() => _selectedTab = 0),
+                        behavior: HitTestBehavior.opaque,
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          padding: const EdgeInsets.symmetric(vertical: 9),
+                          decoration: BoxDecoration(
+                            color: _selectedTab == 0
+                                ? AppColors.primaryGreen
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(22),
+                          ),
+                          child: Text(
+                            'Menu (${favMenus.length})',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: _selectedTab == 0
+                                  ? FontWeight.w700
+                                  : FontWeight.w600,
+                              color: _selectedTab == 0
+                                  ? Colors.white
+                                  : AppColors.textMuted,
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  GestureDetector(
-                    onTap: () => setState(() => _selectedTab = 1),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: _selectedTab == 1
-                            ? AppColors.lightGreenPill
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: const Text(
-                        'Restoran',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textDark,
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () => setState(() => _selectedTab = 1),
+                        behavior: HitTestBehavior.opaque,
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          padding: const EdgeInsets.symmetric(vertical: 9),
+                          decoration: BoxDecoration(
+                            color: _selectedTab == 1
+                                ? AppColors.primaryGreen
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(22),
+                          ),
+                          child: Text(
+                            'Restoran (${favRestaurants.length})',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: _selectedTab == 1
+                                  ? FontWeight.w700
+                                  : FontWeight.w600,
+                              color: _selectedTab == 1
+                                  ? Colors.white
+                                  : AppColors.textMuted,
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
 
@@ -801,45 +806,56 @@ class _UserRiwayatReviewScreenState extends State<UserRiwayatReviewScreen> {
         .toList();
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.canvasBg,
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              width: double.infinity,
-              color: AppColors.primaryGreen,
-              padding: const EdgeInsets.fromLTRB(14, 10, 18, 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(
-                      Icons.arrow_back_rounded,
-                      color: Colors.white,
-                    ),
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(),
-                  ),
-                  const SizedBox(height: 10),
-                  FoodViewSearchBar(
-                    controller: _searchController,
-                    hintText: 'Cari...',
-                    showFilterIcon: false,
-                    onChanged: (_) => setState(() {}),
-                  ),
-                ],
+            const _UserSubpageHeader(
+              eyebrow: 'PROFIL PENGGUNA',
+              title: 'Riwayat Review',
+              icon: Icons.history_rounded,
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 4, 18, 12),
+              child: FoodViewSearchBar(
+                controller: _searchController,
+                hintText: 'Cari riwayat review...',
+                showFilterIcon: false,
+                onChanged: (_) => setState(() {}),
               ),
             ),
             Expanded(
               child: todayRestaurants.isEmpty && earlierRestaurants.isEmpty
-                  ? const Center(
-                      child: Text(
-                        'Belum ada riwayat review.',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: AppColors.textGray,
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 24),
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(24),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(20),
+                            boxShadow: AppShadows.card,
+                          ),
+                          child: const Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.history_rounded,
+                                size: 38,
+                                color: AppColors.textGray,
+                              ),
+                              SizedBox(height: 8),
+                              Text(
+                                'Belum ada riwayat review.',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: AppColors.textMuted,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     )
@@ -923,25 +939,15 @@ class UserRiwayatDetailScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.canvasBg,
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              width: double.infinity,
-              color: AppColors.primaryGreen,
-              padding: const EdgeInsets.fromLTRB(14, 12, 18, 12),
-              alignment: Alignment.centerLeft,
-              child: IconButton(
-                onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(
-                  Icons.arrow_back_rounded,
-                  color: Colors.white,
-                ),
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(),
-              ),
+            const _UserSubpageHeader(
+              eyebrow: 'RIWAYAT REVIEW',
+              title: 'Detail Ulasan',
+              icon: Icons.rate_review_outlined,
             ),
             Expanded(
               child: SingleChildScrollView(
@@ -1615,6 +1621,75 @@ class _SettingTile extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+
+class _UserSubpageHeader extends StatelessWidget {
+  final String eyebrow;
+  final String title;
+  final IconData icon;
+
+  const _UserSubpageHeader({
+    required this.eyebrow,
+    required this.title,
+    required this.icon,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 10, 18, 10),
+      child: Row(
+        children: [
+          IconButton(
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(
+              Icons.arrow_back_rounded,
+              color: AppColors.textDark,
+            ),
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  eyebrow,
+                  style: const TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.7,
+                    color: AppColors.warmBrown,
+                  ),
+                ),
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textDark,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Container(
+            width: 36,
+            height: 36,
+            decoration: const BoxDecoration(
+              color: AppColors.primaryGreen,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              icon,
+              size: 18,
+              color: Colors.white,
+            ),
+          ),
+        ],
       ),
     );
   }
