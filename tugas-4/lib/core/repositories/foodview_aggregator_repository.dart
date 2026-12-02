@@ -2,9 +2,11 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../data/services/location_service.dart';
 import '../network/foursquare_client.dart';
+import '../network/google_places_client.dart';
 import '../network/meal_api_client.dart';
 import '../network/osm_restaurant_client.dart';
 import '../network/review_api_client.dart';
+import '../network/wikimedia_food_image_client.dart';
 import '../utils/price_range_helper.dart';
 import '../../ui/view_models/foodview_ui_state.dart';
 
@@ -14,12 +16,14 @@ import '../../ui/view_models/foodview_ui_state.dart';
 /// 3. TheMealDB & DummyJSON Recipes (katalog hidangan, kalori, bahan)
 /// 4. RandomUser.me API & DummyJSON Comments (ulasan)
 class FoodViewAggregatorRepository {
-  static const String _diskCacheKey = 'foodview_nearby_restaurants_cache_v1';
+  static const String _diskCacheKey = 'foodview_nearby_restaurants_cache_v2';
 
+  final GooglePlacesClient googlePlacesClient;
   final FoursquareClient foursquareClient;
   final OsmRestaurantClient osmClient;
   final MealApiClient mealClient;
   final ReviewApiClient reviewClient;
+  final WikimediaFoodImageClient wikimediaClient;
 
   // In-memory cache per koordinat (~110 m presisi) untuk performa tinggi
   String? _cachedCoordKey;
@@ -28,14 +32,18 @@ class FoodViewAggregatorRepository {
   List<ReviewModel>? _cachedReviews;
 
   FoodViewAggregatorRepository({
+    GooglePlacesClient? googlePlacesClient,
     FoursquareClient? foursquareClient,
     OsmRestaurantClient? osmClient,
     MealApiClient? mealClient,
     ReviewApiClient? reviewClient,
-  })  : foursquareClient = foursquareClient ?? FoursquareClient(),
+    WikimediaFoodImageClient? wikimediaClient,
+  })  : googlePlacesClient = googlePlacesClient ?? GooglePlacesClient(),
+        foursquareClient = foursquareClient ?? FoursquareClient(),
         osmClient = osmClient ?? OsmRestaurantClient(),
         mealClient = mealClient ?? MealApiClient(),
-        reviewClient = reviewClient ?? ReviewApiClient();
+        reviewClient = reviewClient ?? ReviewApiClient(),
+        wikimediaClient = wikimediaClient ?? WikimediaFoodImageClient();
 
   String? _coordKey(double? lat, double? lon) {
     if (lat == null || lon == null) return null;
@@ -84,7 +92,12 @@ class FoodViewAggregatorRepository {
         final lat = (item['latitude'] as num?)?.toDouble();
         final lon = (item['longitude'] as num?)?.toDouble();
         final name = (item['name'] ?? '').toString();
-        if (lat == null || lon == null || name.isEmpty) continue;
+        if (lat == null ||
+            lon == null ||
+            name.isEmpty ||
+            _looksLikeStreetName(name)) {
+          continue;
+        }
 
         final distance = (latitude != null && longitude != null)
             ? LocationService.calculateDistanceMeters(
@@ -188,6 +201,17 @@ class FoodViewAggregatorRepository {
     );
     if (data.isEmpty) return const [];
 
+    // Ambil foto kuliner Indonesia asli dari Wikimedia Commons per kategori
+    // untuk restoran yang belum punya foto dari Google Places / Foursquare / OSM.
+    final neededBuckets = <String>{
+      for (final place in data)
+        if (place.imageUrl.isEmpty)
+          WikimediaFoodImageClient.detectBucket(place.name, place.category),
+    };
+    final wikiPhotos = neededBuckets.isNotEmpty
+        ? await wikimediaClient.fetchBuckets(neededBuckets)
+        : const <String, List<String>>{};
+
     final list = <RestaurantModel>[];
     for (final place in data) {
       final distance = (latitude != null && longitude != null)
@@ -198,6 +222,17 @@ class FoodViewAggregatorRepository {
               place.longitude,
             )
           : null;
+
+      String resolvedImage = place.imageUrl;
+      if (resolvedImage.isEmpty) {
+        final bucket =
+            WikimediaFoodImageClient.detectBucket(place.name, place.category);
+        final pool = wikiPhotos[bucket] ?? wikiPhotos['umum'] ?? const [];
+        if (pool.isNotEmpty) {
+          final seed = '${place.id}_${place.name}'.hashCode.abs();
+          resolvedImage = pool[seed % pool.length];
+        }
+      }
 
       list.add(
         RestaurantModel(
@@ -214,9 +249,9 @@ class FoodViewAggregatorRepository {
               ? ''
               : '${place.name} menyajikan kuliner '
                   '${place.category} pilihan.',
-          imageAsset: place.imageUrl,
+          imageAsset: resolvedImage,
           galleryAssets: [
-            if (place.imageUrl.isNotEmpty) place.imageUrl,
+            if (resolvedImage.isNotEmpty) resolvedImage,
           ],
           reviewerCount: '',
           distanceFromUser: distance,
@@ -266,10 +301,17 @@ class FoodViewAggregatorRepository {
 
     void addIfNew(_PlaceData place) {
       final key = place.name.trim().toLowerCase();
-      if (key.isEmpty || !seen.add(key)) return;
+      if (key.isEmpty || _looksLikeStreetName(key) || !seen.add(key)) return;
       places.add(place);
     }
 
+    final googleFuture = (latitude != null && longitude != null)
+        ? googlePlacesClient.searchNearby(
+            latitude: latitude,
+            longitude: longitude,
+            maxResultCount: 20,
+          )
+        : Future.value(const <GooglePlaceVenue>[]);
     final fsqFuture = foursquareClient.searchVenues(
       query: query,
       latitude: latitude,
@@ -284,9 +326,27 @@ class FoodViewAggregatorRepository {
           )
         : Future.value(const <OsmRestaurant>[]);
 
-    final results = await Future.wait([fsqFuture, osmFuture]);
-    final venues = results[0] as List<FoursquareVenue>;
-    final osmPlaces = results[1] as List<OsmRestaurant>;
+    final results = await Future.wait([googleFuture, fsqFuture, osmFuture]);
+    final googleVenues = results[0] as List<GooglePlaceVenue>;
+    final venues = results[1] as List<FoursquareVenue>;
+    final osmPlaces = results[2] as List<OsmRestaurant>;
+
+    // Prioritas 1: Google Places API (foto asli, jam buka, telepon, koordinat akurat)
+    for (final g in googleVenues) {
+      addIfNew(
+        _PlaceData(
+          id: g.id,
+          name: g.name,
+          address: g.formattedAddress,
+          category: g.categoryName.isEmpty ? 'Restoran' : g.categoryName,
+          latitude: g.latitude,
+          longitude: g.longitude,
+          hours: g.hours,
+          phone: g.phone,
+          imageUrl: g.photoUrl,
+        ),
+      );
+    }
 
     for (final v in venues) {
       addIfNew(
@@ -315,7 +375,7 @@ class FoodViewAggregatorRepository {
           longitude: p.longitude,
           hours: p.hours,
           phone: p.phone,
-          imageUrl: '',
+          imageUrl: p.imageUrl,
         ),
       );
     }
@@ -416,6 +476,22 @@ class FoodViewAggregatorRepository {
     } catch (_) {
       return _cachedReviews ?? const [];
     }
+  }
+
+  static bool _looksLikeStreetName(String name) {
+    final lower = name.trim().toLowerCase();
+    return lower.startsWith('jalan ') ||
+        lower.startsWith('jl. ') ||
+        lower.startsWith('jl ') ||
+        lower.startsWith('jln ') ||
+        lower.startsWith('jln. ') ||
+        lower.startsWith('gang ') ||
+        lower.startsWith('gg. ') ||
+        lower.startsWith('gg ') ||
+        lower.startsWith('lorong ') ||
+        lower.startsWith('lrg ') ||
+        lower.startsWith('rt ') ||
+        lower.startsWith('rw ');
   }
 
   List<String> _resolveTags(String category) {

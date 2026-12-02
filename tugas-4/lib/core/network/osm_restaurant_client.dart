@@ -11,6 +11,7 @@ class OsmRestaurant {
   final String category;
   final String hours;
   final String phone;
+  final String imageUrl;
   final double latitude;
   final double longitude;
 
@@ -23,6 +24,7 @@ class OsmRestaurant {
     this.category = '',
     this.hours = '',
     this.phone = '',
+    this.imageUrl = '',
   });
 }
 
@@ -208,6 +210,12 @@ out center tags $limit;
                 _ => 'Restoran',
               };
 
+        final rawImage = (tags['image'] as String?)?.trim() ?? '';
+        final imageUrl =
+            (rawImage.startsWith('http://') || rawImage.startsWith('https://'))
+                ? rawImage
+                : '';
+
         restaurants.add(
           OsmRestaurant(
             id: 'osm_${element['type']}_${element['id']}',
@@ -218,6 +226,7 @@ out center tags $limit;
             phone:
                 ((tags['phone'] ?? tags['contact:phone']) as String?)?.trim() ??
                 '',
+            imageUrl: imageUrl,
             latitude: lat,
             longitude: lon,
           ),
@@ -272,13 +281,17 @@ out center tags $limit;
             final lon = double.tryParse((item['lon'] ?? '').toString());
             if (lat == null || lon == null) continue;
 
+            final osmClass = (item['class'] as String?)?.trim() ?? '';
+            if (osmClass == 'highway' || osmClass == 'boundary') continue;
+
             final rawName = (item['name'] as String?)?.trim() ?? '';
             final displayName =
                 (item['display_name'] as String?)?.trim() ?? '';
-            final name = rawName.isNotEmpty
-                ? rawName
-                : displayName.split(',').first.trim();
-            if (name.isEmpty || !seen.add(name.toLowerCase())) continue;
+            // Abaikan entri tanpa nama restoran asli (hindari nama jalan)
+            if (rawName.isEmpty || _looksLikeStreetName(rawName)) continue;
+
+            final name = rawName;
+            if (!seen.add(name.toLowerCase())) continue;
 
             final type = (item['type'] as String?)?.trim() ?? '';
             final category = type == 'cafe' ? 'Cafe' : 'Restoran';
@@ -299,5 +312,21 @@ out center tags $limit;
     );
 
     return collected;
+  }
+
+  static bool _looksLikeStreetName(String name) {
+    final lower = name.trim().toLowerCase();
+    return lower.startsWith('jalan ') ||
+        lower.startsWith('jl. ') ||
+        lower.startsWith('jl ') ||
+        lower.startsWith('jln ') ||
+        lower.startsWith('jln. ') ||
+        lower.startsWith('gang ') ||
+        lower.startsWith('gg. ') ||
+        lower.startsWith('gg ') ||
+        lower.startsWith('lorong ') ||
+        lower.startsWith('lrg ') ||
+        lower.startsWith('rt ') ||
+        lower.startsWith('rw ');
   }
 }

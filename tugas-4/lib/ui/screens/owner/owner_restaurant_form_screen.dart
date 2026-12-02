@@ -492,12 +492,26 @@ class _OwnerRestaurantFormScreenState extends State<OwnerRestaurantFormScreen> {
                         const SizedBox(height: 10),
                         TextField(
                           controller: _imageUrlController,
+                          onChanged: (_) => setState(() {}),
                           style: const TextStyle(
                             fontSize: 13,
                             color: AppColors.textDark,
                           ),
                           decoration: _inputDecoration('URL foto (opsional)'),
                         ),
+                        if (_imageUrlController.text.trim().startsWith('http://') ||
+                            _imageUrlController.text
+                                .trim()
+                                .startsWith('https://')) ...[
+                          const SizedBox(height: 10),
+                          FoodViewUniversalImage(
+                            imagePath: _imageUrlController.text.trim(),
+                            width: double.infinity,
+                            height: 145,
+                            borderRadius: BorderRadius.circular(14),
+                            categoryHint: _categoryController.text,
+                          ),
+                        ],
                       ],
                     ),
                   ),

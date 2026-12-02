@@ -61,6 +61,7 @@ class FoodViewModernRestaurantCard extends StatelessWidget {
                   width: double.infinity,
                   height: 156,
                   borderRadius: BorderRadius.circular(14),
+                  categoryHint: '$name $category',
                 ),
                 Positioned(
                   top: 10,

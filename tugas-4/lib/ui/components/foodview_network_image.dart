@@ -8,6 +8,7 @@ class FoodViewUniversalImage extends StatelessWidget {
   final double? height;
   final BoxFit fit;
   final BorderRadius? borderRadius;
+  final String? categoryHint;
 
   const FoodViewUniversalImage({
     super.key,
@@ -16,6 +17,7 @@ class FoodViewUniversalImage extends StatelessWidget {
     this.height,
     this.fit = BoxFit.cover,
     this.borderRadius,
+    this.categoryHint,
   });
 
   @override
@@ -73,6 +75,38 @@ class FoodViewUniversalImage extends StatelessWidget {
     return imageWidget;
   }
 
+  IconData _resolveCategoryIcon() {
+    final hint = (categoryHint ?? '').toLowerCase();
+    if (hint.contains('cafe') ||
+        hint.contains('kopi') ||
+        hint.contains('coffee') ||
+        hint.contains('minuman')) {
+      return Icons.local_cafe_rounded;
+    }
+    if (hint.contains('seafood') || hint.contains('ikan')) {
+      return Icons.set_meal_rounded;
+    }
+    if (hint.contains('mie') ||
+        hint.contains('ramen') ||
+        hint.contains('bakso') ||
+        hint.contains('sop') ||
+        hint.contains('coto')) {
+      return Icons.ramen_dining_rounded;
+    }
+    if (hint.contains('ayam') || hint.contains('cepat saji')) {
+      return Icons.lunch_dining_rounded;
+    }
+    if (hint.contains('nasi') || hint.contains('warung')) {
+      return Icons.rice_bowl_rounded;
+    }
+    if (hint.contains('bakery') ||
+        hint.contains('kue') ||
+        hint.contains('dessert')) {
+      return Icons.bakery_dining_rounded;
+    }
+    return Icons.restaurant_rounded;
+  }
+
   Widget _buildPlaceholder() {
     return Container(
       width: width,
@@ -80,9 +114,9 @@ class FoodViewUniversalImage extends StatelessWidget {
       color: AppColors.softSage,
       child: Center(
         child: Icon(
-          Icons.restaurant_rounded,
+          _resolveCategoryIcon(),
           color: AppColors.primaryGreen.withAlpha(85),
-          size: 30,
+          size: 32,
         ),
       ),
     );
