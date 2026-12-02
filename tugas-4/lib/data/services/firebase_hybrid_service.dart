@@ -865,15 +865,11 @@ class FirebaseHybridService {
   ) {
     final list = <Map<String, dynamic>>[];
     for (final doc in docs) {
-      final data = doc.data(
-        const SnapshotOptions(
-          serverTimestampBehavior: ServerTimestampBehavior.estimate,
-        ),
-      );
+      final data = doc.data();
       final ts = data['createdAt'];
       final createdAtIso = ts is Timestamp
           ? ts.toDate().toIso8601String()
-          : (ts?.toString() ?? '');
+          : (ts?.toString() ?? DateTime.now().toIso8601String());
       list.add({
         'id': doc.id,
         ...data,
