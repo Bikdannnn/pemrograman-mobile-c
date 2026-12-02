@@ -25,6 +25,7 @@ class UserMenuDetailScreen extends StatefulWidget {
 
 class _UserMenuDetailScreenState extends State<UserMenuDetailScreen> {
   int _selectedStars = 0;
+  bool _isSubmittingReview = false;
   final TextEditingController _reviewController = TextEditingController();
 
   @override
@@ -45,12 +46,26 @@ class _UserMenuDetailScreenState extends State<UserMenuDetailScreen> {
   }
 
   Future<void> _submitDishReview(FoodViewUiState state) async {
+    if (_isSubmittingReview) return;
     if (!await _ensureLoggedIn(state)) return;
     final comment = _reviewController.text.trim();
     if (comment.isEmpty) return;
 
     final stars = _selectedStars == 0 ? 5 : _selectedStars;
-    state.addMenuReview(widget.menu.id, stars, comment);
+    setState(() => _isSubmittingReview = true);
+    final result = await state.submitMenuReview(widget.menu.id, stars, comment);
+
+    if (!mounted) return;
+    setState(() => _isSubmittingReview = false);
+
+    if (!result.ok) {
+      await FoodViewDialogs.showStatusPopup(
+        context,
+        message: result.errorMessage ?? 'Gagal mengirim ulasan.',
+      );
+      return;
+    }
+
     _reviewController.clear();
     setState(() => _selectedStars = 0);
 

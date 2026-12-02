@@ -769,14 +769,10 @@ class _UserRiwayatReviewScreenState extends State<UserRiwayatReviewScreen> {
     final query = _searchController.text.trim().toLowerCase();
 
     // Hanya restoran yang benar-benar pernah direview pengguna aktif.
-    final reviewedRestaurants = state.userDisplayName.isEmpty
+    final reviewedRestaurants = !state.isUserLoggedIn
         ? <RestaurantModel>[]
         : state.restaurants
-            .where(
-              (r) => r.reviews.any(
-                (rev) => rev.userName == state.userDisplayName,
-              ),
-            )
+            .where((r) => r.reviews.any(state.isReviewByCurrentUser))
             .toList();
 
     bool matches(RestaurantModel r) =>
@@ -787,7 +783,7 @@ class _UserRiwayatReviewScreenState extends State<UserRiwayatReviewScreen> {
     bool isReviewedToday(RestaurantModel r) {
       final now = DateTime.now();
       return r.reviews
-          .where((rev) => rev.userName == state.userDisplayName)
+          .where(state.isReviewByCurrentUser)
           .map((rev) => rev.createdAt)
           .whereType<DateTime>()
           .any(
@@ -938,6 +934,21 @@ class UserRiwayatDetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final state = context.watch<FoodViewUiState>();
+    final liveRestaurant = state.restaurants.firstWhere(
+      (r) => r.id == restaurant.id,
+      orElse: () => restaurant,
+    );
+    final userReviews =
+        liveRestaurant.reviews.where(state.isReviewByCurrentUser).toList();
+    final latestUserReview = userReviews.isNotEmpty ? userReviews.first : null;
+    final displayedRating =
+        latestUserReview?.rating ?? liveRestaurant.averageRating;
+    final displayedComment = latestUserReview != null &&
+            latestUserReview.comment.isNotEmpty
+        ? latestUserReview.comment
+        : liveRestaurant.userHistoryComment;
+
     return Scaffold(
       backgroundColor: AppColors.canvasBg,
       body: SafeArea(
@@ -956,14 +967,14 @@ class UserRiwayatDetailScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     FoodViewUniversalImage(
-                      imagePath: restaurant.imageAsset,
+                      imagePath: liveRestaurant.imageAsset,
                       width: double.infinity,
                       height: 195,
                       borderRadius: BorderRadius.circular(10),
                     ),
                     const SizedBox(height: 14),
                     Text(
-                      restaurant.name,
+                      liveRestaurant.name,
                       style: const TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
@@ -972,7 +983,7 @@ class UserRiwayatDetailScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      restaurant.category,
+                      liveRestaurant.category,
                       style: const TextStyle(
                         fontSize: 11,
                         color: AppColors.textGray,
@@ -989,7 +1000,7 @@ class UserRiwayatDetailScreen extends StatelessWidget {
                         const SizedBox(width: 6),
                         Expanded(
                           child: Text(
-                            restaurant.address,
+                            liveRestaurant.address,
                             style: const TextStyle(fontSize: 11),
                           ),
                         ),
@@ -1005,7 +1016,7 @@ class UserRiwayatDetailScreen extends StatelessWidget {
                         ),
                         const SizedBox(width: 6),
                         Text(
-                          restaurant.hours,
+                          liveRestaurant.hours,
                           style: const TextStyle(fontSize: 11),
                         ),
                       ],
@@ -1020,7 +1031,7 @@ class UserRiwayatDetailScreen extends StatelessWidget {
                         ),
                         const SizedBox(width: 6),
                         Text(
-                          restaurant.phone,
+                          liveRestaurant.phone,
                           style: const TextStyle(fontSize: 11),
                         ),
                       ],
@@ -1037,7 +1048,7 @@ class UserRiwayatDetailScreen extends StatelessWidget {
                     const SizedBox(height: 8),
                     Center(
                       child: FoodViewStarRow(
-                        rating: restaurant.averageRating,
+                        rating: displayedRating,
                         size: 36,
                       ),
                     ),
@@ -1053,17 +1064,17 @@ class UserRiwayatDetailScreen extends StatelessWidget {
                     const SizedBox(height: 8),
                     Container(
                       width: double.infinity,
-                      height: 120,
+                      constraints: const BoxConstraints(minHeight: 120),
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
                         color: const Color(0xFFEBEBEB),
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Text(
-                        restaurant.userHistoryComment,
+                        displayedComment,
                         style: const TextStyle(
                           fontSize: 11.5,
-                          color: AppColors.textGray,
+                          color: AppColors.textDark,
                           height: 1.4,
                         ),
                       ),

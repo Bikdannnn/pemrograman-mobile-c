@@ -111,7 +111,10 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
       color: AppColors.primaryOrange,
       onRefresh: () async {
         await state.refreshLocation();
-        await state.fetchAggregatedMultiApiData();
+        await Future.wait([
+          state.fetchAggregatedMultiApiData(),
+          state.refreshFirestoreData(),
+        ]);
       },
       child: SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
