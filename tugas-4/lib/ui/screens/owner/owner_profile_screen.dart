@@ -945,6 +945,14 @@ class OwnerRatingReviewListScreen extends StatelessWidget {
       );
     }
 
+    RestaurantModel? ownerRestaurant;
+    for (final r in state.restaurants) {
+      if (r.id == state.activeOwnerRestaurantId) {
+        ownerRestaurant = r;
+        break;
+      }
+    }
+    final restaurantReviews = ownerRestaurant?.reviews ?? const <ReviewModel>[];
     final ownerMenus = state.menus
         .where((m) => m.restaurantId == state.activeOwnerRestaurantId)
         .toList();
@@ -952,38 +960,67 @@ class OwnerRatingReviewListScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: AppColors.canvasBg,
       appBar: const _MitraHeaderBar(title: 'Rating & Review'),
-      body: ownerMenus.isEmpty
+      body: ownerMenus.isEmpty && restaurantReviews.isEmpty
           ? const Center(
               child: Padding(
                 padding: EdgeInsets.all(24),
                 child: Text(
-                  'Belum ada menu untuk ditinjau.',
+                  'Belum ada ulasan restoran maupun menu untuk ditinjau.',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 11, color: AppColors.textGray),
                 ),
               ),
             )
-          : ListView.builder(
+          : ListView(
               padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-              itemCount: ownerMenus.length,
-              itemBuilder: (context, index) {
-                final menu = ownerMenus[index];
-                return FoodViewOwnerMenuCard(
-                  name: menu.name,
-                  description: menu.description,
-                  price: menu.price,
-                  imageAsset: menu.networkImageUrl ?? menu.imageAsset,
-                  isReviewMode: true,
-                  onTap: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) =>
-                            OwnerMenuReviewDetailScreen(menu: menu),
-                      ),
-                    );
-                  },
-                );
-              },
+              children: [
+                if (restaurantReviews.isNotEmpty) ...[
+                  Text(
+                    'Ulasan Restoran (${restaurantReviews.length})',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.primaryGreen,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  for (final rev in restaurantReviews)
+                    FoodViewReviewCommentTile(
+                      userName: rev.userName,
+                      comment: rev.comment,
+                      avatarAsset: rev.avatarAsset,
+                      rating: rev.rating,
+                    ),
+                  const SizedBox(height: 14),
+                ],
+                if (ownerMenus.isNotEmpty) ...[
+                  const Text(
+                    'Ulasan per Menu',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.primaryGreen,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  for (final menu in ownerMenus)
+                    FoodViewOwnerMenuCard(
+                      name: menu.name,
+                      description: menu.description,
+                      price: menu.price,
+                      imageAsset: menu.networkImageUrl ?? menu.imageAsset,
+                      isReviewMode: true,
+                      onTap: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                OwnerMenuReviewDetailScreen(menu: menu),
+                          ),
+                        );
+                      },
+                    ),
+                ],
+              ],
             ),
     );
   }
@@ -1000,6 +1037,12 @@ class OwnerMenuReviewDetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final state = context.watch<FoodViewUiState>();
+    final liveMenu = state.menus.firstWhere(
+      (m) => m.id == menu.id,
+      orElse: () => menu,
+    );
+
     return Scaffold(
       backgroundColor: AppColors.canvasBg,
       appBar: const _MitraHeaderBar(title: 'Rating & Review'),
@@ -1009,14 +1052,14 @@ class OwnerMenuReviewDetailScreen extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             FoodViewUniversalImage(
-              imagePath: menu.networkImageUrl ?? menu.imageAsset,
+              imagePath: liveMenu.networkImageUrl ?? liveMenu.imageAsset,
               width: double.infinity,
               height: 195,
               borderRadius: BorderRadius.circular(10),
             ),
             const SizedBox(height: 12),
             Text(
-              menu.price,
+              liveMenu.price,
               style: const TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w700,
@@ -1025,7 +1068,7 @@ class OwnerMenuReviewDetailScreen extends StatelessWidget {
             ),
             const SizedBox(height: 2),
             Text(
-              menu.name,
+              liveMenu.name,
               style: const TextStyle(
                 fontSize: 14.5,
                 fontWeight: FontWeight.w700,
@@ -1034,7 +1077,7 @@ class OwnerMenuReviewDetailScreen extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              menu.description,
+              liveMenu.description,
               style: const TextStyle(
                 fontSize: 11,
                 color: AppColors.textGray,
@@ -1043,7 +1086,7 @@ class OwnerMenuReviewDetailScreen extends StatelessWidget {
             ),
             const SizedBox(height: 18),
             Text(
-              '${menu.reviews.length} Komentar',
+              '${liveMenu.reviews.length} Komentar',
               style: const TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
@@ -1051,12 +1094,12 @@ class OwnerMenuReviewDetailScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 12),
-            if (menu.reviews.isEmpty)
+            if (liveMenu.reviews.isEmpty)
               const Text(
                 'Belum ada ulasan untuk menu ini.',
                 style: TextStyle(fontSize: 11, color: AppColors.textGray),
               ),
-            for (final rev in menu.reviews)
+            for (final rev in liveMenu.reviews)
               FoodViewReviewCommentTile(
                 userName: rev.userName,
                 comment: rev.comment,

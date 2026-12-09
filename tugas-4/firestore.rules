@@ -1,0 +1,416 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model — FoodView (kuliner_kita / pem-mobile-3c76e)
+// ===============================================================
+//
+// Collection: users/{userId}
+//   - uid: string (required, == userId, <= 128 chars, immutable)
+//   - email: string (required, <= 320 chars)
+//   - role: string (required, 'user' | 'owner', immutable once set)
+//   - name: string (required, <= 200 chars)
+//   - username: string (optional, <= 100 chars)
+//   - phone: string (optional, <= 50 chars)
+//   - restaurantId: string (optional, <= 200 chars)
+//   - restaurantName: string (optional, <= 300 chars)
+//   - restaurantAddress: string (optional, <= 1000 chars)
+//   - legalFileName: string (optional, <= 500 chars)
+//   - createdAt: timestamp (optional on merge-create, immutable once set)
+//   - updatedAt: timestamp (optional)
+//
+// Collection: owners/{ownerUid}
+//   - uid: string (optional on partial FCM token merge, == ownerUid, <= 128 chars)
+//   - email: string (optional, <= 320 chars)
+//   - role: string (optional, 'user' | 'owner', immutable once set)
+//   - name: string (optional, <= 200 chars)
+//   - username: string (optional, <= 100 chars)
+//   - phone: string (optional, <= 50 chars)
+//   - restaurantId: string (optional, <= 200 chars)
+//   - restaurantName: string (optional, <= 300 chars)
+//   - restaurantAddress: string (optional, <= 1000 chars)
+//   - legalFileName: string (optional, <= 500 chars)
+//   - fcmTokens: list<string> (optional, <= 50 tokens)
+//   - createdAt: timestamp (optional, immutable once set)
+//   - updatedAt: timestamp (optional)
+//
+// Subcollection: owners/{ownerUid}/notifications/{notifId}
+//   - restaurantId: string (required, <= 300 chars, immutable)
+//   - menuName: string (optional, <= 300 chars, immutable)
+//   - targetType: string (optional, <= 50 chars, immutable)
+//   - userName: string (optional, <= 200 chars, immutable)
+//   - userId: string (optional, <= 128 chars, == request.auth.uid if set on create)
+//   - comment: string (required, <= 2000 chars, immutable)
+//   - stars: number (required, 1..5, immutable)
+//   - avatarAsset: string (optional, <= 500 chars, immutable)
+//   - isRead: bool (required, false on create, updatable by ownerUid)
+//   - createdAt: timestamp (required, immutable)
+//
+// Collection: restaurants/{restaurantId}
+//   - id: string (optional, <= 200 chars)
+//   - ownerUid: string (required, == request.auth.uid, <= 128 chars)
+//   - name: string (required, 1..300 chars)
+//   - category: string (optional, <= 150 chars)
+//   - address: string (optional, <= 1000 chars)
+//   - latitude: number (optional, -90..90)
+//   - longitude: number (optional, -180..180)
+//   - hours: string (optional, <= 200 chars)
+//   - phone: string (optional, <= 50 chars)
+//   - description: string (optional, <= 4000 chars)
+//   - imageUrl: string (optional, <= 4096 chars)
+//   - priceTag: string (optional, <= 100 chars)
+//   - createdAt: timestamp (optional, immutable once set)
+//   - updatedAt: timestamp (optional)
+//
+// Collection: menus/{menuId}
+//   - id: string (optional, <= 200 chars)
+//   - ownerUid: string (optional, == '' or == request.auth.uid, <= 128 chars)
+//   - restaurantId: string (optional, <= 200 chars)
+//   - restaurantName: string (optional, <= 300 chars)
+//   - restaurantAddress: string (optional, <= 1000 chars)
+//   - name: string (required, 1..300 chars)
+//   - price: string (<= 100 chars) or number (0..1000000000) (required)
+//   - description: string (optional, <= 4000 chars)
+//   - imageUrl: string (optional, <= 4096 chars)
+//   - fileName: string (optional, <= 500 chars)
+//   - createdAt: timestamp (optional, immutable once set)
+//   - updatedAt: timestamp (optional)
+//
+// Collection: reviews/{reviewId}
+//   - targetId: string (required, 1..300 chars, immutable)
+//   - restaurantId: string (optional, <= 300 chars)
+//   - targetType: string (optional, <= 50 chars)
+//   - targetName: string (optional, <= 300 chars)
+//   - normalizedTargetName: string (optional, <= 300 chars)
+//   - userId: string (required, == request.auth.uid, <= 128 chars, immutable)
+//   - userEmail: string (optional, <= 320 chars)
+//   - userName: string (required, <= 200 chars)
+//   - avatarAsset: string (optional, <= 500 chars)
+//   - comment: string (required, 1..2000 chars)
+//   - stars: number (required, 1..5)
+//   - latitude: number (optional/nullable, -90..90)
+//   - longitude: number (optional/nullable, -180..180)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (optional)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isAuthenticated() && request.auth.uid == uid;
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalTimestamp(data, field) {
+      return !(field in data) ||
+             data[field] == null ||
+             data[field] is timestamp;
+    }
+
+    function isValidOptionalLatitude(data, field) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is number && data[field] >= -90 && data[field] <= 90);
+    }
+
+    function isValidOptionalLongitude(data, field) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is number && data[field] >= -180 && data[field] <= 180);
+    }
+
+    function createdAtUnchanged() {
+      return !('createdAt' in resource.data) ||
+             resource.data.createdAt == null ||
+             ('createdAt' in request.resource.data &&
+              request.resource.data.createdAt == resource.data.createdAt);
+    }
+
+    function roleUnchanged() {
+      return !('role' in resource.data) ||
+             resource.data.role == null ||
+             ('role' in request.resource.data &&
+              request.resource.data.role == resource.data.role);
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update)
+    // ===============================================================
+
+    function isValidUser(data, userId) {
+      return hasOnlyAllowedFields(data, [
+               'uid', 'email', 'role', 'name', 'username', 'phone',
+               'restaurantId', 'restaurantName', 'restaurantAddress',
+               'legalFileName', 'createdAt', 'updatedAt'
+             ]) &&
+             hasRequiredFields(data, ['uid', 'email', 'role', 'name']) &&
+             data.uid is string && data.uid == userId && data.uid.size() <= 128 &&
+             data.email is string && data.email.size() <= 320 &&
+             data.role is string && data.role in ['user', 'owner'] &&
+             data.name is string && data.name.size() <= 200 &&
+             isValidOptionalString(data, 'username', 100) &&
+             isValidOptionalString(data, 'phone', 50) &&
+             isValidOptionalString(data, 'restaurantId', 200) &&
+             isValidOptionalString(data, 'restaurantName', 300) &&
+             isValidOptionalString(data, 'restaurantAddress', 1000) &&
+             isValidOptionalString(data, 'legalFileName', 500) &&
+             isValidOptionalTimestamp(data, 'createdAt') &&
+             isValidOptionalTimestamp(data, 'updatedAt');
+    }
+
+    function isValidOwner(data, ownerUid) {
+      return hasOnlyAllowedFields(data, [
+               'uid', 'email', 'role', 'name', 'username', 'phone',
+               'restaurantId', 'restaurantName', 'restaurantAddress',
+               'legalFileName', 'fcmTokens', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().size() >= 1 &&
+             (!('uid' in data) || (data.uid is string && data.uid == ownerUid && data.uid.size() <= 128)) &&
+             isValidOptionalString(data, 'email', 320) &&
+             (!('role' in data) || (data.role is string && data.role in ['user', 'owner'])) &&
+             isValidOptionalString(data, 'name', 200) &&
+             isValidOptionalString(data, 'username', 100) &&
+             isValidOptionalString(data, 'phone', 50) &&
+             isValidOptionalString(data, 'restaurantId', 200) &&
+             isValidOptionalString(data, 'restaurantName', 300) &&
+             isValidOptionalString(data, 'restaurantAddress', 1000) &&
+             isValidOptionalString(data, 'legalFileName', 500) &&
+             (!('fcmTokens' in data) || (
+               data.fcmTokens is list &&
+               data.fcmTokens.size() <= 50 &&
+               (data.fcmTokens.size() == 0 || (data.fcmTokens[0] is string && data.fcmTokens[0].size() <= 4096))
+             )) &&
+             isValidOptionalTimestamp(data, 'createdAt') &&
+             isValidOptionalTimestamp(data, 'updatedAt');
+    }
+
+    function isValidOwnerNotification(data) {
+      return hasOnlyAllowedFields(data, [
+               'restaurantId', 'menuName', 'targetType', 'userName', 'userId',
+               'comment', 'stars', 'avatarAsset', 'isRead', 'createdAt'
+             ]) &&
+             hasRequiredFields(data, ['restaurantId', 'comment', 'stars', 'isRead', 'createdAt']) &&
+             data.restaurantId is string && data.restaurantId.size() <= 300 &&
+             isValidOptionalString(data, 'menuName', 300) &&
+             isValidOptionalString(data, 'targetType', 50) &&
+             isValidOptionalString(data, 'userName', 200) &&
+             isValidOptionalString(data, 'userId', 128) &&
+             isValidOptionalString(data, 'avatarAsset', 500) &&
+             data.comment is string && data.comment.size() <= 2000 &&
+             data.stars is number && data.stars >= 1 && data.stars <= 5 &&
+             data.isRead is bool &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidRestaurant(data) {
+      return hasOnlyAllowedFields(data, [
+               'id', 'ownerUid', 'name', 'category', 'address',
+               'latitude', 'longitude', 'hours', 'phone', 'description',
+               'imageUrl', 'priceTag', 'createdAt', 'updatedAt'
+             ]) &&
+             hasRequiredFields(data, ['ownerUid', 'name']) &&
+             isValidOptionalString(data, 'id', 200) &&
+             data.ownerUid is string && data.ownerUid.size() > 0 && data.ownerUid.size() <= 128 &&
+             data.name is string && data.name.size() > 0 && data.name.size() <= 300 &&
+             isValidOptionalString(data, 'category', 150) &&
+             isValidOptionalString(data, 'address', 1000) &&
+             isValidOptionalLatitude(data, 'latitude') &&
+             isValidOptionalLongitude(data, 'longitude') &&
+             isValidOptionalString(data, 'hours', 200) &&
+             isValidOptionalString(data, 'phone', 50) &&
+             isValidOptionalString(data, 'description', 4000) &&
+             isValidOptionalString(data, 'imageUrl', 4096) &&
+             isValidOptionalString(data, 'priceTag', 100) &&
+             isValidOptionalTimestamp(data, 'createdAt') &&
+             isValidOptionalTimestamp(data, 'updatedAt');
+    }
+
+    function isValidMenu(data) {
+      return hasOnlyAllowedFields(data, [
+               'id', 'ownerUid', 'restaurantId', 'restaurantName',
+               'restaurantAddress', 'name', 'price', 'description',
+               'imageUrl', 'fileName', 'createdAt', 'updatedAt'
+             ]) &&
+             hasRequiredFields(data, ['name', 'price']) &&
+             isValidOptionalString(data, 'id', 200) &&
+             isValidOptionalString(data, 'ownerUid', 128) &&
+             isValidOptionalString(data, 'restaurantId', 200) &&
+             isValidOptionalString(data, 'restaurantName', 300) &&
+             isValidOptionalString(data, 'restaurantAddress', 1000) &&
+             data.name is string && data.name.size() > 0 && data.name.size() <= 300 &&
+             ((data.price is string && data.price.size() <= 100) ||
+              (data.price is number && data.price >= 0 && data.price <= 1000000000)) &&
+             isValidOptionalString(data, 'description', 4000) &&
+             isValidOptionalString(data, 'imageUrl', 4096) &&
+             isValidOptionalString(data, 'fileName', 500) &&
+             isValidOptionalTimestamp(data, 'createdAt') &&
+             isValidOptionalTimestamp(data, 'updatedAt');
+    }
+
+    function isValidReview(data) {
+      return hasOnlyAllowedFields(data, [
+               'targetId', 'restaurantId', 'targetType', 'targetName',
+               'normalizedTargetName', 'userId', 'userEmail', 'userName',
+               'avatarAsset', 'comment', 'stars', 'latitude', 'longitude',
+               'createdAt', 'updatedAt'
+             ]) &&
+             hasRequiredFields(data, [
+               'targetId', 'comment', 'stars', 'userName', 'userId', 'createdAt'
+             ]) &&
+             data.targetId is string && data.targetId.size() > 0 && data.targetId.size() <= 300 &&
+             isValidOptionalString(data, 'restaurantId', 300) &&
+             isValidOptionalString(data, 'targetType', 50) &&
+             isValidOptionalString(data, 'targetName', 300) &&
+             isValidOptionalString(data, 'normalizedTargetName', 300) &&
+             data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
+             isValidOptionalString(data, 'userEmail', 320) &&
+             data.userName is string && data.userName.size() <= 200 &&
+             isValidOptionalString(data, 'avatarAsset', 500) &&
+             data.comment is string && data.comment.size() > 0 && data.comment.size() <= 2000 &&
+             data.stars is number && data.stars >= 1 && data.stars <= 5 &&
+             isValidOptionalLatitude(data, 'latitude') &&
+             isValidOptionalLongitude(data, 'longitude') &&
+             data.createdAt is timestamp &&
+             isValidOptionalTimestamp(data, 'updatedAt');
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // 1. User profiles (contains PII — strictly owner-readable, no collection listing)
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) &&
+                       isValidUser(request.resource.data, userId);
+      allow update: if isOwner(userId) &&
+                       isValidUser(request.resource.data, userId) &&
+                       roleUnchanged() &&
+                       createdAtUnchanged();
+      allow delete: if false;
+    }
+
+    // 2. Restaurant owners & owner review notifications
+    match /owners/{ownerUid} {
+      // Authenticated users query `owners` by `restaurantId` to dispatch review notifications
+      allow get, list: if isAuthenticated();
+      allow create: if isOwner(ownerUid) &&
+                       isValidOwner(request.resource.data, ownerUid);
+      allow update: if isOwner(ownerUid) &&
+                       isValidOwner(request.resource.data, ownerUid) &&
+                       roleUnchanged() &&
+                       createdAtUnchanged();
+      allow delete: if false;
+
+      match /notifications/{notifId} {
+        allow get, list: if isOwner(ownerUid);
+        allow create: if isAuthenticated() &&
+                         isValidOwnerNotification(request.resource.data) &&
+                         request.resource.data.isRead == false &&
+                         (!('userId' in request.resource.data) ||
+                          request.resource.data.userId == null ||
+                          request.resource.data.userId == '' ||
+                          request.resource.data.userId == request.auth.uid);
+        allow update: if isOwner(ownerUid) &&
+                         isValidOwnerNotification(request.resource.data) &&
+                         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead']);
+        allow delete: if isOwner(ownerUid);
+      }
+    }
+
+    // 3. Owner-registered restaurants (publicly visible on feed)
+    match /restaurants/{restaurantId} {
+      allow get, list: if true;
+      allow create: if isAuthenticated() &&
+                       isValidRestaurant(request.resource.data) &&
+                       request.resource.data.ownerUid == request.auth.uid;
+      allow update: if isAuthenticated() &&
+                       isValidRestaurant(request.resource.data) &&
+                       (!('ownerUid' in resource.data) ||
+                        resource.data.ownerUid == null ||
+                        resource.data.ownerUid == '' ||
+                        resource.data.ownerUid == request.auth.uid) &&
+                       request.resource.data.ownerUid == request.auth.uid &&
+                       createdAtUnchanged();
+      allow delete: if isAuthenticated() &&
+                       'ownerUid' in resource.data &&
+                       resource.data.ownerUid == request.auth.uid;
+    }
+
+    // 4. Restaurant menus (publicly visible on feed)
+    match /menus/{menuId} {
+      allow get, list: if true;
+      allow create: if isAuthenticated() &&
+                       (!('ownerUid' in request.resource.data) ||
+                        request.resource.data.ownerUid == null ||
+                        request.resource.data.ownerUid == '' ||
+                        request.resource.data.ownerUid == request.auth.uid) &&
+                       isValidMenu(request.resource.data);
+      allow update: if isAuthenticated() &&
+                       (!('ownerUid' in resource.data) ||
+                        resource.data.ownerUid == null ||
+                        resource.data.ownerUid == '' ||
+                        resource.data.ownerUid == request.auth.uid) &&
+                       (!('ownerUid' in request.resource.data) ||
+                        request.resource.data.ownerUid == null ||
+                        request.resource.data.ownerUid == '' ||
+                        request.resource.data.ownerUid == request.auth.uid) &&
+                       isValidMenu(request.resource.data) &&
+                       createdAtUnchanged();
+      allow delete: if isAuthenticated() &&
+                       (!('ownerUid' in resource.data) ||
+                        resource.data.ownerUid == null ||
+                        resource.data.ownerUid == '' ||
+                        resource.data.ownerUid == request.auth.uid);
+    }
+
+    // 5. Culinary & restaurant reviews (public read for cross-device feed & owner streams)
+    match /reviews/{reviewId} {
+      allow get, list: if true;
+      allow create: if isAuthenticated() &&
+                       isValidReview(request.resource.data) &&
+                       request.resource.data.userId == request.auth.uid &&
+                       (request.resource.data.createdAt == request.time ||
+                        request.resource.data.createdAt is timestamp);
+      allow update: if isAuthenticated() &&
+                       isValidReview(request.resource.data) &&
+                       'userId' in resource.data &&
+                       resource.data.userId == request.auth.uid &&
+                       request.resource.data.userId == resource.data.userId &&
+                       (!('targetId' in resource.data) ||
+                        request.resource.data.targetId == resource.data.targetId) &&
+                       createdAtUnchanged();
+      allow delete: if isAuthenticated() &&
+                       'userId' in resource.data &&
+                       resource.data.userId == request.auth.uid;
+    }
+
+    // Default deny for all other paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -114,23 +114,58 @@ class RestaurantModel {
   }
 }
 
-/// Model review yang siap Firebase (field opsional untuk Firestore)
+/// Model review yang siap Firebase (mendukung pencocokan kanonis lintas provider API)
 class ReviewModel {
   final String userName;
+  final String userId;
+  final String userEmail;
   final String comment;
   final String avatarAsset;
   final double rating;
   final String? firestoreId; // ID dokumen Firestore (diisi saat sync)
   final DateTime? createdAt; // Timestamp untuk Firestore
+  final String targetId;
+  final String targetType;
+  final String targetName;
+  final String normalizedTargetName;
+  final double? targetLatitude;
+  final double? targetLongitude;
 
   const ReviewModel({
     required this.userName,
+    this.userId = '',
+    this.userEmail = '',
     required this.comment,
     required this.avatarAsset,
     this.rating = 0,
     this.firestoreId,
     this.createdAt,
+    this.targetId = '',
+    this.targetType = 'restaurant',
+    this.targetName = '',
+    this.normalizedTargetName = '',
+    this.targetLatitude,
+    this.targetLongitude,
   });
+
+  ReviewModel copyWith({String? firestoreId}) {
+    return ReviewModel(
+      userName: userName,
+      userId: userId,
+      userEmail: userEmail,
+      comment: comment,
+      avatarAsset: avatarAsset,
+      rating: rating,
+      firestoreId: firestoreId ?? this.firestoreId,
+      createdAt: createdAt,
+      targetId: targetId,
+      targetType: targetType,
+      targetName: targetName,
+      normalizedTargetName: normalizedTargetName,
+      targetLatitude: targetLatitude,
+      targetLongitude: targetLongitude,
+    );
+  }
 }
 
 class OwnerNotificationModel {
@@ -361,7 +396,8 @@ class FoodViewUiState extends ChangeNotifier {
 
   final Set<String> _apiVenueIds = {};
   final Set<String> _ownerRestaurantIds = {};
-  final Map<String, List<ReviewModel>> _persistedReviewsByTarget = {};
+  final List<ReviewModel> _persistedReviews = [];
+  StreamSubscription<List<Map<String, dynamic>>>? _reviewsSub;
 
   /// Mengembalikan daftar restoran untuk feed utama, diurutkan mutlak dari
   /// jarak koordinat terdekat ke posisi pengguna saat ini (maks. 15 terdekat),
@@ -419,6 +455,11 @@ class FoodViewUiState extends ChangeNotifier {
     if (restoredProfile != null) {
       _applyAuthProfile(restoredProfile);
       notifyListeners();
+      if (!restoredProfile.isOwner) {
+        await _firebaseService.migratePendingLocalReviewsForUser(
+          restoredProfile,
+        );
+      }
     }
 
     // 1. Lokasi pilihan pengguna menang atas deteksi otomatis.
@@ -454,6 +495,7 @@ class FoodViewUiState extends ChangeNotifier {
     }
 
     // 4. Jalankan Firestore, review, feed restoran, open API, dan GPS secara paralel
+    _startReviewsSync();
     await Future.wait([
       _loadFirestoreRestaurants(),
       _loadFirestoreMenus(),
@@ -467,61 +509,166 @@ class FoodViewUiState extends ChangeNotifier {
     ]);
   }
 
+  void _startReviewsSync() {
+    _reviewsSub?.cancel();
+    _reviewsSub = null;
+    if (!_firebaseService.isFirebaseConnected) return;
+    _reviewsSub = _firebaseService.watchReviewsFromFirestore().listen(
+      (rows) {
+        _applyPersistedReviewRows(rows);
+      },
+      onError: (Object error) {
+        debugPrint('Reviews stream error: $error');
+      },
+    );
+  }
+
+  void _stopReviewsSync() {
+    _reviewsSub?.cancel();
+    _reviewsSub = null;
+  }
+
   Future<void> _loadFirestoreReviews() async {
     final rows = await _firebaseService.fetchReviewsFromFirestore();
-    if (rows.isEmpty) return;
+    _applyPersistedReviewRows(rows);
+  }
 
-    _persistedReviewsByTarget.clear();
+  void _applyPersistedReviewRows(List<Map<String, dynamic>> rows) {
+    final parsed = <ReviewModel>[];
     for (final row in rows) {
-      final targetId = (row['targetId'] ?? '').toString();
-      if (targetId.isEmpty) continue;
-      final review = ReviewModel(
-        userName: (row['userName'] ?? 'Pelanggan').toString(),
-        comment: (row['comment'] ?? '').toString(),
-        avatarAsset: '',
-        rating: (row['stars'] as num?)?.toDouble() ?? 0,
-        firestoreId: (row['id'] ?? '').toString(),
-        createdAt: DateTime.tryParse((row['createdAt'] ?? '').toString()),
+      final targetId = (row['targetId'] ?? '').toString().trim();
+      final targetName = (row['targetName'] ?? '').toString().trim();
+      if (targetId.isEmpty && targetName.isEmpty) continue;
+
+      final rawNorm = (row['normalizedTargetName'] ?? '').toString().trim();
+      final normalizedTargetName = rawNorm.isNotEmpty
+          ? rawNorm
+          : FirebaseHybridService.normalizeVenueName(targetName);
+
+      final lat = (row['latitude'] as num?)?.toDouble() ??
+          double.tryParse((row['latitude'] ?? '').toString());
+      final lon = (row['longitude'] as num?)?.toDouble() ??
+          double.tryParse((row['longitude'] ?? '').toString());
+
+      parsed.add(
+        ReviewModel(
+          userName: (row['userName'] ?? 'Pelanggan').toString(),
+          userId: (row['userId'] ?? '').toString(),
+          userEmail: (row['userEmail'] ?? '').toString(),
+          comment: (row['comment'] ?? '').toString(),
+          avatarAsset: (row['avatarAsset'] ?? '').toString(),
+          rating: (row['stars'] as num?)?.toDouble() ?? 0,
+          firestoreId: (row['id'] ?? '').toString(),
+          createdAt: DateTime.tryParse((row['createdAt'] ?? '').toString()),
+          targetId: targetId,
+          targetType: (row['targetType'] ?? 'restaurant').toString(),
+          targetName: targetName,
+          normalizedTargetName: normalizedTargetName,
+          targetLatitude: lat,
+          targetLongitude: lon,
+        ),
       );
-      _persistedReviewsByTarget.putIfAbsent(targetId, () => []).add(review);
     }
+
+    _persistedReviews
+      ..clear()
+      ..addAll(parsed);
 
     _attachPersistedReviewsToTargets();
     notifyListeners();
   }
 
-  void _attachPersistedReviewsToTargets() {
-    if (_persistedReviewsByTarget.isEmpty) return;
+  bool _isSameReview(ReviewModel a, ReviewModel b) {
+    if (a.firestoreId != null &&
+        a.firestoreId!.isNotEmpty &&
+        b.firestoreId != null &&
+        b.firestoreId!.isNotEmpty) {
+      return a.firestoreId == b.firestoreId;
+    }
+    final sameAuthor = (a.userId.isNotEmpty && b.userId.isNotEmpty)
+        ? a.userId == b.userId
+        : a.userName == b.userName;
+    return sameAuthor && a.comment == b.comment && a.rating == b.rating;
+  }
 
-    void mergeInto(List<ReviewModel> targetList, String targetId) {
-      final persisted = _persistedReviewsByTarget[targetId];
-      if (persisted == null || persisted.isEmpty) return;
-      for (final review in persisted) {
-        final alreadyPresent = targetList.any(
-          (existing) =>
-              (review.firestoreId != null &&
-                  review.firestoreId!.isNotEmpty &&
-                  existing.firestoreId == review.firestoreId) ||
-              (existing.userName == review.userName &&
-                  existing.comment == review.comment &&
-                  existing.rating == review.rating),
-        );
-        if (!alreadyPresent) {
-          targetList.add(review);
+  bool _reviewMatchesRestaurant(ReviewModel rev, RestaurantModel r) {
+    if (rev.targetId.isNotEmpty && rev.targetId == r.id) {
+      return true;
+    }
+    if (rev.targetType != 'restaurant') return false;
+
+    final rNorm = FirebaseHybridService.normalizeVenueName(r.name);
+    final revNorm = rev.normalizedTargetName.isNotEmpty
+        ? rev.normalizedTargetName
+        : FirebaseHybridService.normalizeVenueName(rev.targetName);
+    if (rNorm.isEmpty || rNorm != revNorm) return false;
+
+    if (rev.targetLatitude != null && rev.targetLongitude != null) {
+      final dist = LocationService.calculateDistanceMeters(
+        r.latitude,
+        r.longitude,
+        rev.targetLatitude!,
+        rev.targetLongitude!,
+      );
+      return dist <= 1500;
+    }
+    return true;
+  }
+
+  bool _reviewMatchesMenu(ReviewModel rev, MenuModel m) {
+    if (rev.targetId.isNotEmpty && rev.targetId == m.id) {
+      return true;
+    }
+    if (rev.targetType != 'menu') return false;
+
+    final mNorm = FirebaseHybridService.normalizeVenueName(m.name);
+    final revNorm = rev.normalizedTargetName.isNotEmpty
+        ? rev.normalizedTargetName
+        : FirebaseHybridService.normalizeVenueName(rev.targetName);
+    return mNorm.isNotEmpty && mNorm == revNorm;
+  }
+
+  void _attachPersistedReviewsToTargets() {
+    void rebuildList(
+      List<ReviewModel> targetList,
+      bool Function(ReviewModel) matchesPersisted,
+    ) {
+      // Pertahankan ulasan optimistik yang sedang dalam proses kirim (firestoreId == null)
+      final pendingOptimistic = targetList
+          .where((existing) =>
+              existing.firestoreId == null || existing.firestoreId!.isEmpty)
+          .toList();
+
+      final combined = <ReviewModel>[];
+      for (final rev in _persistedReviews) {
+        if (!matchesPersisted(rev)) continue;
+        if (!combined.any((c) => _isSameReview(c, rev))) {
+          combined.add(rev);
         }
       }
-      targetList.sort((a, b) {
+
+      for (final pending in pendingOptimistic) {
+        if (!combined.any((c) => _isSameReview(c, pending))) {
+          combined.add(pending);
+        }
+      }
+
+      combined.sort((a, b) {
         final ta = a.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
         final tb = b.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
         return tb.compareTo(ta);
       });
+
+      targetList
+        ..clear()
+        ..addAll(combined);
     }
 
     for (final r in restaurants) {
-      mergeInto(r.reviews, r.id);
+      rebuildList(r.reviews, (rev) => _reviewMatchesRestaurant(rev, r));
     }
     for (final m in menus) {
-      mergeInto(m.reviews, m.id);
+      rebuildList(m.reviews, (rev) => _reviewMatchesMenu(rev, m));
     }
   }
 
@@ -897,7 +1044,23 @@ class FoodViewUiState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> refreshFirestoreData() async {
+    await Future.wait([
+      _loadFirestoreRestaurants(),
+      _loadFirestoreMenus(),
+      _loadFirestoreReviews(),
+    ]);
+    if (_firebaseService.isFirebaseConnected && _reviewsSub == null) {
+      _startReviewsSync();
+    }
+  }
+
   Future<void> _syncFirestoreAfterAuth() async {
+    final profile = _activeProfile;
+    if (profile != null && !profile.isOwner) {
+      await _firebaseService.migratePendingLocalReviewsForUser(profile);
+    }
+    _startReviewsSync();
     await Future.wait([
       _loadFirestoreRestaurants(),
       _loadFirestoreMenus(),
@@ -953,14 +1116,22 @@ class FoodViewUiState extends ChangeNotifier {
   String ownerRestaurantAddress = '';
   String ownerRestaurantBio = '';
 
+  bool isReviewByCurrentUser(ReviewModel rev) {
+    final uid = _activeProfile?.uid ?? '';
+    if (uid.isNotEmpty && rev.userId.isNotEmpty) {
+      return rev.userId == uid;
+    }
+    return userDisplayName.isNotEmpty && rev.userName == userDisplayName;
+  }
+
   int get userReviewCount {
-    if (userDisplayName.isEmpty) return 0;
+    if (!_isUserLoggedIn) return 0;
     var count = 0;
     for (final r in restaurants) {
-      count += r.reviews.where((rev) => rev.userName == userDisplayName).length;
+      count += r.reviews.where(isReviewByCurrentUser).length;
     }
     for (final m in menus) {
-      count += m.reviews.where((rev) => rev.userName == userDisplayName).length;
+      count += m.reviews.where(isReviewByCurrentUser).length;
     }
     return count;
   }
@@ -972,33 +1143,37 @@ class FoodViewUiState extends ChangeNotifier {
       _isOwnerLoggedIn = true;
       _isUserLoggedIn = false;
       userEmail = '';
+      userDisplayName = '';
+      userHandle = '';
       _activeRole = AppActiveRole.pemilikRestoran;
       ownerEmail = profile.email;
-      if (profile.name.isNotEmpty) ownerFullName = profile.name;
-      if (profile.phone.isNotEmpty) ownerPhone = profile.phone;
-      if (profile.restaurantName.isNotEmpty) {
-        ownerRestaurantName = profile.restaurantName;
-      }
-      if (profile.restaurantAddress.isNotEmpty) {
-        ownerRestaurantAddress = profile.restaurantAddress;
-      }
-      if (profile.legalFileName.isNotEmpty) {
-        ownerLegalFileName = profile.legalFileName;
-      }
+      ownerFullName = profile.name;
+      ownerPhone = profile.phone;
+      ownerRestaurantName = profile.restaurantName;
+      ownerRestaurantAddress = profile.restaurantAddress;
+      ownerLegalFileName = profile.legalFileName;
       _startOwnerNotificationSync(profile);
     } else {
       _stopOwnerNotificationSync();
       _isUserLoggedIn = true;
       _isOwnerLoggedIn = false;
       ownerEmail = '';
+      ownerFullName = '';
+      ownerPhone = '';
+      ownerLegalFileName = '';
+      ownerRestaurantName = '';
+      ownerRestaurantAddress = '';
+      ownerRestaurantBio = '';
       _activeRole = AppActiveRole.user;
       userEmail = profile.email;
-      if (profile.name.isNotEmpty) userDisplayName = profile.name;
-      if (profile.username.isNotEmpty) {
-        userHandle = profile.username.startsWith('@')
-            ? profile.username
-            : '@${profile.username}';
-      }
+      userDisplayName = profile.name.isNotEmpty
+          ? profile.name
+          : (profile.email.isNotEmpty ? profile.email.split('@').first : '');
+      userHandle = profile.username.isNotEmpty
+          ? (profile.username.startsWith('@')
+              ? profile.username
+              : '@${profile.username}')
+          : '';
     }
   }
 
@@ -1091,6 +1266,7 @@ class FoodViewUiState extends ChangeNotifier {
     );
     if (result.isSuccess && result.profile != null) {
       _applyAuthProfile(result.profile!);
+      unawaited(_syncFirestoreAfterAuth());
       _firebaseService.triggerPushNotification(
         title: 'Akun Berhasil Dibuat!',
         body: 'Selamat datang di FoodView, $userDisplayName.',
@@ -1112,6 +1288,8 @@ class FoodViewUiState extends ChangeNotifier {
     ownerEmail = '';
     _activeRole = AppActiveRole.user;
     lastAuthorizationError = null;
+    _startReviewsSync();
+    unawaited(_loadFirestoreReviews());
     notifyListeners();
   }
 
@@ -1164,6 +1342,7 @@ class FoodViewUiState extends ChangeNotifier {
     );
     if (result.isSuccess && result.profile != null) {
       _applyAuthProfile(result.profile!);
+      unawaited(_syncFirestoreAfterAuth());
       _firebaseService.triggerPushNotification(
         title: 'Akun $ownerRestaurantName Terdaftar!',
         body: 'Panel manajemen Pemilik Restoran siap digunakan.',
@@ -1193,6 +1372,8 @@ class FoodViewUiState extends ChangeNotifier {
     userEmail = '';
     _activeRole = AppActiveRole.user;
     lastAuthorizationError = null;
+    _startReviewsSync();
+    unawaited(_loadFirestoreReviews());
     notifyListeners();
   }
 
@@ -1318,6 +1499,7 @@ class FoodViewUiState extends ChangeNotifier {
   @override
   void dispose() {
     _stopOwnerNotificationSync();
+    _stopReviewsSync();
     super.dispose();
   }
 
@@ -1355,7 +1537,110 @@ class FoodViewUiState extends ChangeNotifier {
     return false;
   }
 
-  /// Menambahkan review ke restoran (siap Firebase — data disimpan lokal + sync ke Firestore)
+  /// Mengirim ulasan ke restoran secara asinkron dan memverifikasi sinkronisasi Cloud Firestore.
+  Future<({bool ok, bool synced, String? errorMessage})> submitRestaurantReview(
+    String restaurantId,
+    int stars,
+    String comment,
+  ) async {
+    if (!hasPermission(AppPermission.writeReview)) {
+      final msg = AuthorizationPolicy.deniedMessage(AppPermission.writeReview);
+      lastAuthorizationError = msg;
+      notifyListeners();
+      return (ok: false, synced: false, errorMessage: msg);
+    }
+    final idx = restaurants.indexWhere((r) => r.id == restaurantId);
+    if (idx == -1) {
+      return (
+        ok: false,
+        synced: false,
+        errorMessage: 'Restoran tidak ditemukan.',
+      );
+    }
+
+    final resto = restaurants[idx];
+    final authorUid = _activeProfile?.uid ?? '';
+    final authorEmail = _activeProfile?.email ?? userEmail;
+    final authorName = userDisplayName.isNotEmpty
+        ? userDisplayName
+        : (authorEmail.isNotEmpty ? authorEmail.split('@').first : 'Pelanggan');
+    final normName = FirebaseHybridService.normalizeVenueName(resto.name);
+
+    final optimistic = ReviewModel(
+      userName: authorName,
+      userId: authorUid,
+      userEmail: authorEmail,
+      comment: comment,
+      avatarAsset: '',
+      rating: stars.toDouble(),
+      createdAt: DateTime.now(),
+      targetId: restaurantId,
+      targetType: 'restaurant',
+      targetName: resto.name,
+      normalizedTargetName: normName,
+      targetLatitude: resto.latitude,
+      targetLongitude: resto.longitude,
+    );
+
+    resto.reviews.insert(0, optimistic);
+    if (!_firebaseService.isFirebaseConnected) {
+      ownerNotifications.insert(
+        0,
+        OwnerNotificationModel(
+          id: 'local_${DateTime.now().millisecondsSinceEpoch}',
+          restaurantId: restaurantId,
+          targetType: 'restaurant',
+          menuName: resto.name,
+          userName: authorName,
+          comment: comment,
+          stars: stars,
+          avatarAsset: '',
+          createdAt: DateTime.now(),
+        ),
+      );
+    }
+    lastAuthorizationError = null;
+    notifyListeners();
+
+    final syncRes = await _firebaseService.syncReviewToFirestore(
+      targetId: restaurantId,
+      restaurantId: restaurantId,
+      targetType: 'restaurant',
+      targetName: resto.name,
+      userName: authorName,
+      userId: authorUid,
+      userEmail: authorEmail,
+      comment: comment,
+      stars: stars,
+      latitude: resto.latitude,
+      longitude: resto.longitude,
+    );
+
+    if (_firebaseService.isFirebaseConnected && !syncRes.syncedToCloud) {
+      resto.reviews.remove(optimistic);
+      notifyListeners();
+      return (
+        ok: false,
+        synced: false,
+        errorMessage: syncRes.errorMessage ??
+            'Gagal menyinkronkan ulasan ke Cloud Firestore.',
+      );
+    }
+
+    final confirmed = optimistic.copyWith(
+      firestoreId: syncRes.firestoreId ??
+          'local_${DateTime.now().microsecondsSinceEpoch}',
+    );
+    resto.reviews.remove(optimistic);
+    if (!_persistedReviews.any((r) => _isSameReview(r, confirmed))) {
+      _persistedReviews.insert(0, confirmed);
+    }
+    _attachPersistedReviewsToTargets();
+    notifyListeners();
+    return (ok: true, synced: syncRes.syncedToCloud, errorMessage: null);
+  }
+
+  /// Menambahkan review ke restoran (kompatibel sinkron + trigger sync Firestore)
   bool addRestaurantReview(String restaurantId, int stars, String comment) {
     if (!hasPermission(AppPermission.writeReview)) {
       lastAuthorizationError =
@@ -1364,52 +1649,107 @@ class FoodViewUiState extends ChangeNotifier {
       return false;
     }
     final idx = restaurants.indexWhere((r) => r.id == restaurantId);
-    if (idx != -1) {
-      final review = ReviewModel(
-        userName: userDisplayName,
-        comment: comment,
-        avatarAsset: '',
-        rating: stars.toDouble(),
-        createdAt: DateTime.now(),
-      );
-      restaurants[idx].reviews.insert(0, review);
-      _persistedReviewsByTarget.putIfAbsent(restaurantId, () => []).insert(
-            0,
-            review,
-          );
-      if (!_firebaseService.isFirebaseConnected) {
-        ownerNotifications.insert(
-          0,
-          OwnerNotificationModel(
-            id: 'local_${DateTime.now().millisecondsSinceEpoch}',
-            restaurantId: restaurantId,
-            targetType: 'restaurant',
-            menuName: restaurants[idx].name,
-            userName: userDisplayName,
-            comment: comment,
-            stars: stars,
-            avatarAsset: '',
-            createdAt: DateTime.now(),
-          ),
-        );
-      }
-      _firebaseService.syncReviewToFirestore(
-        targetId: restaurantId,
-        restaurantId: restaurantId,
-        targetType: 'restaurant',
-        targetName: restaurants[idx].name,
-        userName: userDisplayName,
-        comment: comment,
-        stars: stars,
-      );
-      lastAuthorizationError = null;
-      notifyListeners();
-      return true;
-    }
-    return false;
+    if (idx == -1) return false;
+    unawaited(submitRestaurantReview(restaurantId, stars, comment));
+    return true;
   }
 
-  /// Menambahkan review ke menu (siap Firebase)
+  /// Mengirim ulasan ke menu secara asinkron dan memverifikasi sinkronisasi Cloud Firestore.
+  Future<({bool ok, bool synced, String? errorMessage})> submitMenuReview(
+    String menuId,
+    int stars,
+    String comment,
+  ) async {
+    if (!hasPermission(AppPermission.writeReview)) {
+      final msg = AuthorizationPolicy.deniedMessage(AppPermission.writeReview);
+      lastAuthorizationError = msg;
+      notifyListeners();
+      return (ok: false, synced: false, errorMessage: msg);
+    }
+    final idx = menus.indexWhere((m) => m.id == menuId);
+    if (idx == -1) {
+      return (ok: false, synced: false, errorMessage: 'Menu tidak ditemukan.');
+    }
+
+    final menu = menus[idx];
+    final authorUid = _activeProfile?.uid ?? '';
+    final authorEmail = _activeProfile?.email ?? userEmail;
+    final authorName = userDisplayName.isNotEmpty
+        ? userDisplayName
+        : (authorEmail.isNotEmpty ? authorEmail.split('@').first : 'Pelanggan');
+    final normName = FirebaseHybridService.normalizeVenueName(menu.name);
+
+    final optimistic = ReviewModel(
+      userName: authorName,
+      userId: authorUid,
+      userEmail: authorEmail,
+      comment: comment,
+      avatarAsset: '',
+      rating: stars.toDouble(),
+      createdAt: DateTime.now(),
+      targetId: menuId,
+      targetType: 'menu',
+      targetName: menu.name,
+      normalizedTargetName: normName,
+    );
+
+    menu.reviews.insert(0, optimistic);
+    if (!_firebaseService.isFirebaseConnected) {
+      ownerNotifications.insert(
+        0,
+        OwnerNotificationModel(
+          id: 'local_${DateTime.now().millisecondsSinceEpoch}',
+          restaurantId: menu.restaurantId,
+          targetType: 'menu',
+          menuName: menu.name,
+          userName: authorName,
+          comment: comment,
+          stars: stars,
+          avatarAsset: '',
+          createdAt: DateTime.now(),
+        ),
+      );
+    }
+    lastAuthorizationError = null;
+    notifyListeners();
+
+    final syncRes = await _firebaseService.syncReviewToFirestore(
+      targetId: menuId,
+      restaurantId: menu.restaurantId,
+      targetType: 'menu',
+      targetName: menu.name,
+      userName: authorName,
+      userId: authorUid,
+      userEmail: authorEmail,
+      comment: comment,
+      stars: stars,
+    );
+
+    if (_firebaseService.isFirebaseConnected && !syncRes.syncedToCloud) {
+      menu.reviews.remove(optimistic);
+      notifyListeners();
+      return (
+        ok: false,
+        synced: false,
+        errorMessage: syncRes.errorMessage ??
+            'Gagal menyinkronkan ulasan ke Cloud Firestore.',
+      );
+    }
+
+    final confirmed = optimistic.copyWith(
+      firestoreId: syncRes.firestoreId ??
+          'local_${DateTime.now().microsecondsSinceEpoch}',
+    );
+    menu.reviews.remove(optimistic);
+    if (!_persistedReviews.any((r) => _isSameReview(r, confirmed))) {
+      _persistedReviews.insert(0, confirmed);
+    }
+    _attachPersistedReviewsToTargets();
+    notifyListeners();
+    return (ok: true, synced: syncRes.syncedToCloud, errorMessage: null);
+  }
+
+  /// Menambahkan review ke menu (kompatibel sinkron + trigger sync Firestore)
   bool addMenuReview(String menuId, int stars, String comment) {
     if (!hasPermission(AppPermission.writeReview)) {
       lastAuthorizationError =
@@ -1418,49 +1758,9 @@ class FoodViewUiState extends ChangeNotifier {
       return false;
     }
     final idx = menus.indexWhere((m) => m.id == menuId);
-    if (idx != -1) {
-      final review = ReviewModel(
-        userName: userDisplayName,
-        comment: comment,
-        avatarAsset: '',
-        rating: stars.toDouble(),
-        createdAt: DateTime.now(),
-      );
-      menus[idx].reviews.insert(0, review);
-      _persistedReviewsByTarget.putIfAbsent(menuId, () => []).insert(
-            0,
-            review,
-          );
-      if (!_firebaseService.isFirebaseConnected) {
-        ownerNotifications.insert(
-          0,
-          OwnerNotificationModel(
-            id: 'local_${DateTime.now().millisecondsSinceEpoch}',
-            restaurantId: menus[idx].restaurantId,
-            targetType: 'menu',
-            menuName: menus[idx].name,
-            userName: userDisplayName,
-            comment: comment,
-            stars: stars,
-            avatarAsset: '',
-            createdAt: DateTime.now(),
-          ),
-        );
-      }
-      _firebaseService.syncReviewToFirestore(
-        targetId: menuId,
-        restaurantId: menus[idx].restaurantId,
-        targetType: 'menu',
-        targetName: menus[idx].name,
-        userName: userDisplayName,
-        comment: comment,
-        stars: stars,
-      );
-      lastAuthorizationError = null;
-      notifyListeners();
-      return true;
-    }
-    return false;
+    if (idx == -1) return false;
+    unawaited(submitMenuReview(menuId, stars, comment));
+    return true;
   }
 
   bool addOwnerMenu({

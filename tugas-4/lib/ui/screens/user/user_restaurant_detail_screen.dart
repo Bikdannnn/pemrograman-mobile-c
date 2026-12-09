@@ -31,6 +31,7 @@ class _UserRestaurantDetailScreenState
   final TextEditingController _reviewController = TextEditingController();
   int _selectedStars = 0;
   bool _showReviewValidationError = false;
+  bool _isSubmittingReview = false;
 
   @override
   void dispose() {
@@ -54,6 +55,7 @@ class _UserRestaurantDetailScreenState
     FoodViewUiState state,
     RestaurantModel restaurant,
   ) async {
+    if (_isSubmittingReview) return;
     if (!await _ensureLoggedIn(state)) return;
 
     final comment = _reviewController.text.trim();
@@ -62,8 +64,28 @@ class _UserRestaurantDetailScreenState
       return;
     }
 
-    setState(() => _showReviewValidationError = false);
-    state.addRestaurantReview(restaurant.id, _selectedStars, comment);
+    setState(() {
+      _showReviewValidationError = false;
+      _isSubmittingReview = true;
+    });
+
+    final result = await state.submitRestaurantReview(
+      restaurant.id,
+      _selectedStars,
+      comment,
+    );
+
+    if (!mounted) return;
+    setState(() => _isSubmittingReview = false);
+
+    if (!result.ok) {
+      await FoodViewDialogs.showStatusPopup(
+        context,
+        message: result.errorMessage ?? 'Gagal mengirim ulasan.',
+      );
+      return;
+    }
+
     _reviewController.clear();
     setState(() => _selectedStars = 0);
 

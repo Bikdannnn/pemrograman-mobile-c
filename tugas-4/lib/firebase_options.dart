@@ -82,11 +82,12 @@ class DefaultFirebaseOptions {
     iosBundleId: 'com.mobilec.tugas4.kulinerKita',
   );
   static const FirebaseOptions windows = FirebaseOptions(
-    apiKey: 'YOUR_WINDOWS_API_KEY',
-    appId: 'YOUR_WINDOWS_APP_ID',
-    messagingSenderId: 'YOUR_MESSAGING_SENDER_ID',
-    projectId: 'YOUR_PROJECT_ID',
-    authDomain: 'YOUR_PROJECT_ID.firebaseapp.com',
-    storageBucket: 'YOUR_PROJECT_ID.firebasestorage.app',
+    apiKey: 'AIzaSyD4eUOnMfGoPi6OP7LIfKIAP-ww12yYdU4',
+    appId: '1:630167242844:web:789b9044c059032dcf3e99',
+    messagingSenderId: '630167242844',
+    projectId: 'pem-mobile-3c76e',
+    authDomain: 'pem-mobile-3c76e.firebaseapp.com',
+    storageBucket: 'pem-mobile-3c76e.firebasestorage.app',
+    measurementId: 'G-KQZCQ5LBPC',
   );
 }

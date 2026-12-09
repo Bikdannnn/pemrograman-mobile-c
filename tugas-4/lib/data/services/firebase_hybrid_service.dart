@@ -849,9 +849,48 @@ class FirebaseHybridService {
     );
   }
 
-  /// Menyimpan ulasan baru secara lokal (SharedPreferences) dan ke Cloud Firestore
-  /// serta meneruskan notifikasi ke akun Pemilik Restoran terkait.
-  Future<void> syncReviewToFirestore({
+  /// Menormalisasi nama tempat/restoran agar pencocokan ulasan lintas sumber API
+  /// (Overpass `osm_node_*`, Nominatim `nom_*`, Google Places `gp_*`, Foursquare,
+  /// maupun entri pemilik `r_owner_*`) tetap konsisten di semua perangkat.
+  static String normalizeVenueName(String raw) {
+    return raw
+        .trim()
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
+        .trim();
+  }
+
+  List<Map<String, dynamic>> _mapReviewDocs(
+    Iterable<QueryDocumentSnapshot<Map<String, dynamic>>> docs,
+  ) {
+    final list = <Map<String, dynamic>>[];
+    for (final doc in docs) {
+      final data = doc.data();
+      final ts = data['createdAt'];
+      final createdAtIso = ts is Timestamp
+          ? ts.toDate().toIso8601String()
+          : (ts?.toString() ?? DateTime.now().toIso8601String());
+      list.add({
+        'id': doc.id,
+        ...data,
+        'createdAt': createdAtIso,
+      });
+    }
+    list.sort((a, b) {
+      final ta = DateTime.tryParse((a['createdAt'] ?? '').toString()) ??
+          DateTime.fromMillisecondsSinceEpoch(0);
+      final tb = DateTime.tryParse((b['createdAt'] ?? '').toString()) ??
+          DateTime.fromMillisecondsSinceEpoch(0);
+      return tb.compareTo(ta);
+    });
+    return list;
+  }
+
+  /// Menyimpan ulasan baru ke Cloud Firestore (atau fallback SharedPreferences
+  /// hanya bila Firebase belum terkonfigurasi) serta meneruskan notifikasi ke
+  /// akun Pemilik Restoran terkait.
+  Future<({bool savedLocally, bool syncedToCloud, String? firestoreId, String? errorMessage})>
+      syncReviewToFirestore({
     required String targetId,
     required String userName,
     required String comment,
@@ -860,104 +899,241 @@ class FirebaseHybridService {
     String targetType = 'restaurant',
     String? targetName,
     String? ownerUid,
+    String? userId,
+    String? userEmail,
+    double? latitude,
+    double? longitude,
   }) async {
     final resolvedRestaurantId = restaurantId ?? targetId;
+    final cleanTargetName = (targetName ?? '').trim();
+    final normalizedTargetName = normalizeVenueName(cleanTargetName);
     final nowIso = DateTime.now().toIso8601String();
 
-    // Simpan ke penyimpanan lokal agar tetap bertahan saat restart offline / Hybrid Local
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final existingRaw = prefs.getString(_localReviewsKey);
-      final existing = existingRaw != null && existingRaw.isNotEmpty
-          ? (jsonDecode(existingRaw) as List<dynamic>)
-              .whereType<Map<String, dynamic>>()
-              .toList()
-          : <Map<String, dynamic>>[];
-      existing.insert(0, {
-        'id': 'local_${DateTime.now().microsecondsSinceEpoch}',
-        'targetId': targetId,
-        'restaurantId': resolvedRestaurantId,
-        'targetType': targetType,
-        'targetName': targetName ?? '',
-        'userName': userName,
-        'comment': comment,
-        'stars': stars,
-        'createdAt': nowIso,
-      });
-      if (existing.length > 200) {
-        existing.removeRange(200, existing.length);
+    if (!_isFirebaseConnected) {
+      // Mode Hybrid Local (offline / unit test tanpa kredensial Firebase)
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final existingRaw = prefs.getString(_localReviewsKey);
+        final existing = existingRaw != null && existingRaw.isNotEmpty
+            ? (jsonDecode(existingRaw) as List<dynamic>)
+                .whereType<Map<String, dynamic>>()
+                .toList()
+            : <Map<String, dynamic>>[];
+        final localId = 'local_${DateTime.now().microsecondsSinceEpoch}';
+        existing.insert(0, {
+          'id': localId,
+          'targetId': targetId,
+          'restaurantId': resolvedRestaurantId,
+          'targetType': targetType,
+          'targetName': cleanTargetName,
+          'normalizedTargetName': normalizedTargetName,
+          'userId': userId ?? '',
+          'userEmail': userEmail ?? '',
+          'userName': userName,
+          'comment': comment,
+          'stars': stars,
+          if (latitude != null) 'latitude': latitude,
+          if (longitude != null) 'longitude': longitude,
+          'createdAt': nowIso,
+        });
+        if (existing.length > 200) {
+          existing.removeRange(200, existing.length);
+        }
+        await prefs.setString(_localReviewsKey, jsonEncode(existing));
+        return (
+          savedLocally: true,
+          syncedToCloud: false,
+          firestoreId: localId,
+          errorMessage: null,
+        );
+      } catch (e) {
+        return (
+          savedLocally: false,
+          syncedToCloud: false,
+          firestoreId: null,
+          errorMessage: e.toString(),
+        );
       }
-      await prefs.setString(_localReviewsKey, jsonEncode(existing));
-    } catch (_) {}
+    }
 
-    if (!_isFirebaseConnected) return;
+    final currentFbUser = FirebaseAuth.instance.currentUser;
+    final effectiveUserId = currentFbUser?.uid ?? (userId ?? '');
+    final effectiveUserEmail = currentFbUser?.email ?? (userEmail ?? '');
+
+    String? createdDocId;
     try {
-      await FirebaseFirestore.instance.collection('reviews').add({
+      final payload = <String, dynamic>{
         'targetId': targetId,
         'restaurantId': resolvedRestaurantId,
         'targetType': targetType,
-        'targetName': targetName ?? '',
+        'targetName': cleanTargetName,
+        'normalizedTargetName': normalizedTargetName,
+        'userId': effectiveUserId,
+        'userEmail': effectiveUserEmail,
         'userName': userName,
         'comment': comment,
         'stars': stars,
+        if (latitude != null) 'latitude': latitude,
+        if (longitude != null) 'longitude': longitude,
         'createdAt': FieldValue.serverTimestamp(),
-      });
+      };
+      final docRef =
+          await FirebaseFirestore.instance.collection('reviews').add(payload);
+      createdDocId = docRef.id;
+    } on FirebaseException catch (e) {
+      debugPrint('Gagal menyimpan review ke Firestore (${e.code}): ${e.message}');
+      return (
+        savedLocally: false,
+        syncedToCloud: false,
+        firestoreId: null,
+        errorMessage: e.code == 'permission-denied'
+            ? 'Akses ditolak oleh Firestore Security Rules (permission-denied).'
+            : (e.message ?? 'Gagal menyimpan ulasan ke server (${e.code}).'),
+      );
+    } catch (e) {
+      debugPrint('Gagal menyimpan review ke Firestore: $e');
+      return (
+        savedLocally: false,
+        syncedToCloud: false,
+        firestoreId: null,
+        errorMessage: 'Gagal menyimpan ulasan ke server: $e',
+      );
+    }
 
+    // Pengiriman notifikasi pemilik dipisah agar kegagalan aturan/jaringan
+    // pada koleksi owners tidak membatalkan status keberhasilan review utama.
+    try {
       await _dispatchOwnerNotificationToFirestore(
         restaurantId: resolvedRestaurantId,
         ownerUid: ownerUid,
-        targetName: targetName ?? 'Restoran Anda',
+        targetName: cleanTargetName.isEmpty ? 'Restoran Anda' : cleanTargetName,
         targetType: targetType,
         userName: userName,
+        userId: effectiveUserId,
         comment: comment,
         stars: stars,
       );
     } catch (e) {
-      debugPrint('Gagal sync review/notifikasi ke Firestore: $e');
+      debugPrint('Gagal mengirim notifikasi ulasan ke pemilik: $e');
     }
+
+    return (
+      savedLocally: true,
+      syncedToCloud: true,
+      firestoreId: createdDocId,
+      errorMessage: null,
+    );
   }
 
-  /// Mengambil daftar ulasan dari Cloud Firestore (atau fallback lokal SharedPreferences)
-  /// agar komentar pengguna tetap tampil setelah restart aplikasi.
-  Future<List<Map<String, dynamic>>> fetchReviewsFromFirestore() async {
-    final merged = <Map<String, dynamic>>[];
+  /// Memigrasikan ulasan lama yang sempat tersimpan hanya di SharedPreferences
+  /// perangkat (akibat bug sebelumnya) milik pengguna aktif ke Cloud Firestore.
+  Future<void> migratePendingLocalReviewsForUser(
+    AuthAccountProfile profile,
+  ) async {
+    if (!_isFirebaseConnected) return;
+    final fbUser = FirebaseAuth.instance.currentUser;
+    if (fbUser == null || profile.name.trim().isEmpty) return;
 
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_localReviewsKey);
+      if (raw == null || raw.isEmpty) return;
+
+      final decoded = (jsonDecode(raw) as List<dynamic>)
+          .whereType<Map<String, dynamic>>()
+          .toList();
+      if (decoded.isEmpty) return;
+
+      final remaining = <Map<String, dynamic>>[];
+      var changed = false;
+
+      for (final item in decoded) {
+        final id = (item['id'] ?? '').toString();
+        final itemUser = (item['userName'] ?? '').toString().trim();
+        final targetId = (item['targetId'] ?? '').toString().trim();
+        final comment = (item['comment'] ?? '').toString().trim();
+        final stars = (item['stars'] as num?)?.toInt() ?? 5;
+
+        if (id.startsWith('local_') &&
+            itemUser == profile.name.trim() &&
+            targetId.isNotEmpty &&
+            comment.isNotEmpty) {
+          final targetName = (item['targetName'] ?? '').toString().trim();
+          try {
+            await FirebaseFirestore.instance.collection('reviews').add({
+              'targetId': targetId,
+              'restaurantId':
+                  (item['restaurantId'] ?? targetId).toString().trim(),
+              'targetType':
+                  (item['targetType'] ?? 'restaurant').toString().trim(),
+              'targetName': targetName,
+              'normalizedTargetName': normalizeVenueName(targetName),
+              'userId': fbUser.uid,
+              'userEmail': fbUser.email ?? profile.email,
+              'userName': itemUser,
+              'comment': comment,
+              'stars': stars.clamp(1, 5),
+              'createdAt': FieldValue.serverTimestamp(),
+            });
+            changed = true;
+            continue;
+          } catch (_) {
+            remaining.add(item);
+          }
+        } else {
+          remaining.add(item);
+        }
+      }
+
+      if (changed) {
+        if (remaining.isEmpty) {
+          await prefs.remove(_localReviewsKey);
+        } else {
+          await prefs.setString(_localReviewsKey, jsonEncode(remaining));
+        }
+      }
+    } catch (_) {}
+  }
+
+  /// Stream real-time seluruh ulasan dari Cloud Firestore agar setiap akun &
+  /// perangkat langsung melihat ulasan pengguna lain tanpa perlu restart aplikasi.
+  Stream<List<Map<String, dynamic>>> watchReviewsFromFirestore() {
+    if (!_isFirebaseConnected) {
+      return Stream.fromFuture(fetchReviewsFromFirestore());
+    }
+    return FirebaseFirestore.instance
+        .collection('reviews')
+        .limit(300)
+        .snapshots()
+        .map((snapshot) => _mapReviewDocs(snapshot.docs));
+  }
+
+  /// Mengambil daftar ulasan dari Cloud Firestore (atau fallback lokal SharedPreferences
+  /// hanya saat Firebase tidak aktif).
+  Future<List<Map<String, dynamic>>> fetchReviewsFromFirestore() async {
     if (_isFirebaseConnected) {
       try {
         final snapshot = await FirebaseFirestore.instance
             .collection('reviews')
-            .orderBy('createdAt', descending: true)
-            .limit(200)
+            .limit(300)
             .get();
-        for (final doc in snapshot.docs) {
-          final data = doc.data();
-          final ts = data['createdAt'];
-          final createdAtIso = ts is Timestamp
-              ? ts.toDate().toIso8601String()
-              : (ts?.toString() ?? '');
-          merged.add({
-            'id': doc.id,
-            ...data,
-            'createdAt': createdAtIso,
-          });
-        }
+        return _mapReviewDocs(snapshot.docs);
       } catch (e) {
         debugPrint('Gagal mengambil review dari Firestore: $e');
+        return const [];
       }
     }
 
-    if (merged.isEmpty) {
-      try {
-        final prefs = await SharedPreferences.getInstance();
-        final raw = prefs.getString(_localReviewsKey);
-        if (raw != null && raw.isNotEmpty) {
-          final decoded = jsonDecode(raw) as List<dynamic>;
-          merged.addAll(decoded.whereType<Map<String, dynamic>>());
-        }
-      } catch (_) {}
-    }
-
-    return merged;
+    final local = <Map<String, dynamic>>[];
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_localReviewsKey);
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw) as List<dynamic>;
+        local.addAll(decoded.whereType<Map<String, dynamic>>());
+      }
+    } catch (_) {}
+    return local;
   }
 
   Future<void> _dispatchOwnerNotificationToFirestore({
@@ -968,6 +1144,7 @@ class FirebaseHybridService {
     required String comment,
     required int stars,
     String? ownerUid,
+    String? userId,
   }) async {
     final db = FirebaseFirestore.instance;
     final payload = {
@@ -975,6 +1152,7 @@ class FirebaseHybridService {
       'menuName': targetName,
       'targetType': targetType,
       'userName': userName,
+      if (userId != null && userId.isNotEmpty) 'userId': userId,
       'comment': comment,
       'stars': stars,
       'isRead': false,
@@ -1105,15 +1283,19 @@ class FirebaseHybridService {
 
     if (!_isFirebaseConnected) return;
     try {
+      final ownerUid = FirebaseAuth.instance.currentUser?.uid ?? '';
       final firestoreData = <String, dynamic>{
         ...localPayload,
+        if (ownerUid.isNotEmpty) 'ownerUid': ownerUid,
         'updatedAt': FieldValue.serverTimestamp(),
       };
       await FirebaseFirestore.instance
           .collection('menus')
           .doc(resolvedId)
           .set(firestoreData, SetOptions(merge: true));
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('Gagal menyimpan menu ke Firestore: $e');
+    }
   }
 
   /// Mengambil seluruh entri menu dari penyimpanan lokal & Cloud Firestore.
@@ -1222,15 +1404,20 @@ class FirebaseHybridService {
 
     if (!_isFirebaseConnected) return false;
     try {
+      final effectiveOwnerUid = ownerUid.isNotEmpty
+          ? ownerUid
+          : (FirebaseAuth.instance.currentUser?.uid ?? '');
       await FirebaseFirestore.instance
           .collection('restaurants')
           .doc(restaurantId)
           .set({
         ...localPayload,
+        'ownerUid': effectiveOwnerUid,
         'updatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
       return true;
-    } catch (_) {
+    } catch (e) {
+      debugPrint('Gagal menyimpan restoran ke Firestore: $e');
       return false;
     }
   }
