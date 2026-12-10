@@ -17,6 +17,7 @@ Selamat datang di repositori tugas mata kuliah **Pemrograman Mobile (Kelas C)**.
 | 2 | Ahmad Faizur Rahman | `D121241107` |
 | 3 | Muhammad Naufal Aisy Afrah Bidja | `D121241037` |
 | 4 | Muhammad Faiq Fadhlul Aziz | `D121241109` |
+| 5 | Rainhard Yosua Siauta | `D121231079` |
 
 ---
 
